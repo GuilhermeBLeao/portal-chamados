@@ -1,7 +1,7 @@
-# Dependências (backend)
-backend/node_modules/
-backend/.pnp/
-backend/.pnp.js
+# Dependências
+**/node_modules/
+**/.pnp/
+**/.pnp.js
 
 # Variáveis de ambiente e segredos
 .env
@@ -12,11 +12,13 @@ backend/.env.*
 !backend/.env.example
 
 # Credenciais do Firebase / Google Cloud (nunca versionar)
-*firebase-adminsdk*.json
-serviceAccountKey.json
-service-account*.json
-*.pem
-*.key
+**/*firebase-adminsdk*.json
+**/serviceAccountKey.json
+**/service-account*.json
+**/*.pem
+**/*.key
+**/*.p12
+**/*.pfx
 
 # Firebase CLI / Emuladores
 .firebase/
@@ -33,7 +35,7 @@ pnpm-debug.log*
 *.log
 .cache/
 
-# Build / artefatos (caso adicione etapa futura)
+# Build / artefatos
 dist/
 build/
 coverage/
