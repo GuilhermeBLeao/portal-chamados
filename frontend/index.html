@@ -3,7 +3,12 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>Chamados - Porta de Chamados</title>
+        <title>Portal de Chamados</title>
+        <link
+            rel="icon"
+            type="image/svg+xml"
+            href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M16 18h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H29l-9 7v-7h-4a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4z' fill='%23ffffff'/%3E%3Cpath d='M24 31l6 6 11-12' fill='none' stroke='%23171a21' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+        />
         <link rel="stylesheet" href="./css/styles.css" />
     </head>
     <body>
@@ -18,58 +23,304 @@
         </header>
 
         <main class="container">
-            <p id="feedback" class="feedback" role="alert" hidden></p>
-
             <section class="card" aria-labelledby="new-ticket-heading">
                 <h2 id="new-ticket-heading">Novo Chamado</h2>
-                <form id="create-ticket-form" class="form-grid">
-                    <label for="title">Título</label>
-                    <input
-                        id="title"
-                        name="title"
-                        type="text"
-                        minlength="3"
-                        required
-                        placeholder="Ex.: Erro ao acessar VPN corporativa"
-                    />
-                    <label for="description">Descrição</label>
-                    <textarea
-                        id="description"
-                        name="description"
-                        rows="3"
-                        minlength="5"
-                        required
-                        placeholder="Descreva o problema com detalhes..."
-                    ></textarea>
-                    <label for="priority">Prioridade</label>
-                    <select id="priority" name="priority">
-                        <option value="baixa">Baixa</option>
-                        <option value="media" selected>Média</option>
-                        <option value="alta">Alta</option>
-                        <option value="critica">Crítica</option>
-                    </select>
+                <form id="new-ticket-form" class="form-grid">
+                    <div class="field">
+                        <label for="ticket-title">Título</label>
+                        <input
+                            id="ticket-title"
+                            name="title"
+                            type="text"
+                            required
+                            maxlength="120"
+                            placeholder="Ex.: Erro ao emitir relatório"
+                        />
+                    </div>
 
-                    <button type="submit" class="btn-primary">
-                        Abrir Chamado
-                    </button>
+                    <div class="field">
+                        <label for="ticket-priority">Prioridade</label>
+                        <select id="ticket-priority" name="priority">
+                            <option value="baixa">Baixa</option>
+                            <option value="media" selected>Média</option>
+                            <option value="alta">Alta</option>
+                            <option value="critica">Crítica</option>
+                        </select>
+                    </div>
+
+                    <div class="field field-full">
+                        <label for="ticket-description">Descrição</label>
+                        <textarea
+                            id="ticket-description"
+                            name="description"
+                            rows="3"
+                            required
+                            placeholder="Descreva o problema ou solicitação com detalhes..."
+                        ></textarea>
+                    </div>
+
+                    <div class="form-actions field-full">
+                        <button
+                            id="create-ticket-btn"
+                            type="submit"
+                            class="btn-primary"
+                        >
+                            Abrir Chamado
+                        </button>
+                    </div>
                 </form>
+                <p id="form-feedback" class="feedback" role="status" hidden></p>
             </section>
 
-            <section class="card" aria-labelledby="tickets-list-heading">
+            <section class="card" aria-labelledby="tickets-heading">
                 <div class="section-header">
-                    <h2 id="tickets-list-heading">Chamados</h2>
+                    <h2 id="tickets-heading">Chamados</h2>
                     <button
-                        id="refresh-btn"
+                        id="refresh-tickets-btn"
                         type="button"
                         class="btn-secondary"
                     >
                         Atualizar
                     </button>
                 </div>
-                <p id="tickets-status" class="muted">Carregando chamados...</p>
+
+                <div class="filters-bar" aria-label="Filtros de chamados">
+                    <div class="filter-field">
+                        <label for="ticket-search">Buscar</label>
+                        <input
+                            id="ticket-search"
+                            type="search"
+                            placeholder="Buscar por título, descrição, solução ou ID..."
+                            autocomplete="off"
+                        />
+                    </div>
+
+                    <div class="filter-field">
+                        <label for="filter-status">Status</label>
+                        <select id="filter-status">
+                            <option value="">Todos</option>
+                            <option value="aberto">Aberto</option>
+                            <option value="em_andamento">Em andamento</option>
+                            <option value="resolvido">Resolvido</option>
+                            <option value="cancelado">Cancelado</option>
+                        </select>
+                    </div>
+
+                    <div class="filter-field">
+                        <label for="filter-priority">Prioridade</label>
+                        <select id="filter-priority">
+                            <option value="">Todas</option>
+                            <option value="baixa">Baixa</option>
+                            <option value="media">Média</option>
+                            <option value="alta">Alta</option>
+                            <option value="critica">Crítica</option>
+                        </select>
+                    </div>
+
+                    <button
+                        id="clear-filters"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Limpar filtros
+                    </button>
+                </div>
+
+                <p id="tickets-count" class="muted" aria-live="polite"></p>
+                <p
+                    id="tickets-feedback"
+                    class="feedback"
+                    role="alert"
+                    hidden
+                ></p>
                 <div id="tickets-list" class="tickets-list"></div>
             </section>
         </main>
+
+        <!-- Modal: Resolver chamado -->
+        <dialog id="resolve-ticket-modal" class="modal">
+            <form id="resolve-ticket-form" method="dialog" class="modal-card">
+                <h3>Resolver chamado</h3>
+                <p id="resolve-ticket-subtitle" class="muted"></p>
+
+                <div class="field">
+                    <label for="ticket-resolution">Solução aplicada</label>
+                    <textarea
+                        id="ticket-resolution"
+                        name="resolution"
+                        rows="4"
+                        required
+                        placeholder="Descreva a solução que resolveu o chamado..."
+                    ></textarea>
+                </div>
+
+                <p
+                    id="resolve-modal-feedback"
+                    class="feedback error"
+                    role="alert"
+                    hidden
+                ></p>
+
+                <div class="modal-actions">
+                    <button
+                        id="cancel-resolve-ticket"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn-success">
+                        Marcar como resolvido
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <!-- Modal: Editar chamado -->
+        <dialog id="edit-ticket-modal" class="modal">
+            <form id="edit-ticket-form" method="dialog" class="modal-card">
+                <h3>Editar chamado</h3>
+                <p id="edit-ticket-subtitle" class="muted"></p>
+
+                <div class="field">
+                    <label for="edit-ticket-title">Título</label>
+                    <input
+                        id="edit-ticket-title"
+                        name="title"
+                        type="text"
+                        required
+                        maxlength="120"
+                    />
+                </div>
+
+                <div class="field">
+                    <label for="edit-ticket-priority">Prioridade</label>
+                    <select id="edit-ticket-priority" name="priority">
+                        <option value="baixa">Baixa</option>
+                        <option value="media">Média</option>
+                        <option value="alta">Alta</option>
+                        <option value="critica">Crítica</option>
+                    </select>
+                </div>
+
+                <div class="field">
+                    <label for="edit-ticket-description">Descrição</label>
+                    <textarea
+                        id="edit-ticket-description"
+                        name="description"
+                        rows="4"
+                        required
+                    ></textarea>
+                </div>
+
+                <p
+                    id="edit-modal-feedback"
+                    class="feedback error"
+                    role="alert"
+                    hidden
+                ></p>
+
+                <div class="modal-actions">
+                    <button
+                        id="cancel-edit-ticket"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn-primary">
+                        Salvar edição
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <!-- Modal: Nova interação -->
+        <dialog id="interaction-ticket-modal" class="modal">
+            <form
+                id="interaction-ticket-form"
+                method="dialog"
+                class="modal-card"
+            >
+                <h3>Registrar interação</h3>
+                <p id="interaction-ticket-subtitle" class="muted"></p>
+
+                <div class="field">
+                    <label for="ticket-interaction-text"
+                        >Registro de atendimento / contato</label
+                    >
+                    <textarea
+                        id="ticket-interaction-text"
+                        name="interaction"
+                        rows="4"
+                        required
+                        placeholder="Ex.: Falha no contato com o solicitante (telefone indisponível)."
+                    ></textarea>
+                </div>
+
+                <p
+                    id="interaction-modal-feedback"
+                    class="feedback error"
+                    role="alert"
+                    hidden
+                ></p>
+
+                <div class="modal-actions">
+                    <button
+                        id="cancel-interaction-ticket"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn-primary">
+                        Adicionar interação
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
+        <!-- Modal: Cancelar chamado -->
+        <dialog id="cancel-ticket-modal" class="modal">
+            <form id="cancel-ticket-form" method="dialog" class="modal-card">
+                <h3>Cancelar chamado</h3>
+                <p id="cancel-ticket-subtitle" class="muted"></p>
+
+                <div class="field">
+                    <label for="ticket-cancel-reason"
+                        >Motivo do cancelamento</label
+                    >
+                    <textarea
+                        id="ticket-cancel-reason"
+                        name="reason"
+                        rows="3"
+                        required
+                        placeholder="Informe o motivo do cancelamento..."
+                    ></textarea>
+                </div>
+
+                <p
+                    id="cancel-modal-feedback"
+                    class="feedback error"
+                    role="alert"
+                    hidden
+                ></p>
+
+                <div class="modal-actions">
+                    <button
+                        id="keep-ticket-btn"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Voltar
+                    </button>
+                    <button type="submit" class="btn-danger">
+                        Confirmar cancelamento
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
         <script type="module" src="./js/tickets.js"></script>
     </body>
 </html>
