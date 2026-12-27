@@ -1,5 +1,10 @@
-import { TICKETS_ENDPOINT } from "./config.js";
+import { TICKETS_ENDPOINT, API_BASE_URL } from "./config.js";
 import { getIdToken, signOutUser } from "./auth.js";
+
+const DEFAULT_API_BASE_URL =
+    typeof API_BASE_URL === "string" && API_BASE_URL
+        ? API_BASE_URL.replace(/\/+$/, "")
+        : "http://localhost:3210";
 
 async function request(url, options = {}) {
     const token = await getIdToken();
@@ -36,6 +41,14 @@ async function request(url, options = {}) {
     }
 
     return data;
+}
+
+export async function apiFetch(path, options = {}) {
+    const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+    const url = path.startsWith("http")
+        ? path
+        : `${DEFAULT_API_BASE_URL}${normalizedPath}`;
+    return request(url, options);
 }
 
 export const ticketsApi = {

@@ -1,230 +1,987 @@
-import { onAuthChange, signOutUser } from "./auth.js";
-import { ticketsApi } from "./api.js";
-import { ROLES } from "./config.js";
+import { apiFetch } from "./api.js";
+import { logout, onAuthChange, getUserRole } from "./auth.js";
+
+const STATUS_LABELS = {
+    aberto: "Aberto",
+    em_andamento: "Em andamento",
+    resolvido: "Resolvido",
+    cancelado: "Cancelado",
+    open: "Aberto",
+    in_progress: "Em andamento",
+    resolved: "Resolvido",
+    closed: "Cancelado",
+};
+
+const STATUS_ALIASES = {
+    aberto: "aberto",
+    open: "aberto",
+    em_andamento: "em_andamento",
+    "em andamento": "em_andamento",
+    in_progress: "em_andamento",
+    resolvido: "resolvido",
+    resolved: "resolvido",
+    cancelado: "cancelado",
+    cancelled: "cancelado",
+    canceled: "cancelado",
+    closed: "cancelado",
+};
+
+const PRIORITY_LABELS = {
+    baixa: "Baixa",
+    media: "Média",
+    alta: "Alta",
+    critica: "Crítica",
+};
+
+const PRIORITY_ALIASES = {
+    baixa: "baixa",
+    low: "baixa",
+    media: "media",
+    média: "media",
+    medium: "media",
+    alta: "alta",
+    high: "alta",
+    critica: "critica",
+    crítica: "critica",
+    urgent: "critica",
+};
+
+let currentUser = null;
+let currentRole = "user";
+let allTickets = [];
+
+let pendingResolveContext = null;
+let pendingEditContext = null;
+let pendingInteractionContext = null;
+let pendingCancelContext = null;
+
+const filterState = {
+    search: "",
+    status: "",
+    priority: "",
+};
 
 const userInfoEl = document.getElementById("user-info");
 const logoutBtn = document.getElementById("logout-btn");
-const refreshBtn = document.getElementById("refresh-btn");
-const createForm = document.getElementById("create-ticket-form");
-const feedbackEl = document.getElementById("feedback");
-const statusEl = document.getElementById("tickets-status");
-const listEl = document.getElementById("tickets-list");
+const newTicketForm = document.getElementById("new-ticket-form");
+const createTicketBtn = document.getElementById("create-ticket-btn");
+const formFeedbackEl = document.getElementById("form-feedback");
+const refreshTicketsBtn = document.getElementById("refresh-tickets-btn");
+const ticketsCountEl = document.getElementById("tickets-count");
+const ticketsFeedbackEl = document.getElementById("tickets-feedback");
+const ticketsListEl = document.getElementById("tickets-list");
+const searchInput = document.getElementById("ticket-search");
+const statusSelect = document.getElementById("filter-status");
+const prioritySelect = document.getElementById("filter-priority");
+const clearFiltersBtn = document.getElementById("clear-filters");
 
-const STATUS_OPTIONS = [
-    { value: "aberto", label: "Aberto" },
-    { value: "em_andamento", label: "Em andamento" },
-    { value: "resolvido", label: "Resolvido" },
-    { value: "fechado", label: "Fechado" },
-];
+// Modais
+const resolveModalEl = document.getElementById("resolve-ticket-modal");
+const resolveFormEl = document.getElementById("resolve-ticket-form");
+const resolveSubtitleEl = document.getElementById("resolve-ticket-subtitle");
+const resolutionInputEl = document.getElementById("ticket-resolution");
+const resolveFeedbackEl = document.getElementById("resolve-modal-feedback");
+const cancelResolveBtn = document.getElementById("cancel-resolve-ticket");
 
-const PRIORITY_OPTIONS = [
-    { value: "baixa", label: "Baixa" },
-    { value: "media", label: "Média" },
-    { value: "alta", label: "Alta" },
-    { value: "critica", label: "Crítica" },
-];
+const editModalEl = document.getElementById("edit-ticket-modal");
+const editFormEl = document.getElementById("edit-ticket-form");
+const editSubtitleEl = document.getElementById("edit-ticket-subtitle");
+const editTitleInputEl = document.getElementById("edit-ticket-title");
+const editPriorityInputEl = document.getElementById("edit-ticket-priority");
+const editDescriptionInputEl = document.getElementById(
+    "edit-ticket-description",
+);
+const editFeedbackEl = document.getElementById("edit-modal-feedback");
+const cancelEditBtn = document.getElementById("cancel-edit-ticket");
 
-let currentUser = null;
+const interactionModalEl = document.getElementById("interaction-ticket-modal");
+const interactionFormEl = document.getElementById("interaction-ticket-form");
+const interactionSubtitleEl = document.getElementById(
+    "interaction-ticket-subtitle",
+);
+const interactionInputEl = document.getElementById("ticket-interaction-text");
+const interactionFeedbackEl = document.getElementById(
+    "interaction-modal-feedback",
+);
+const cancelInteractionBtn = document.getElementById(
+    "cancel-interaction-ticket",
+);
 
-function showFeedback(message, isError = false) {
-    feedbackEl.textContent = message;
-    feedbackEl.className = isError ? "feedback error" : "feedback success";
-    feedbackEl.hidden = false;
+const cancelModalEl = document.getElementById("cancel-ticket-modal");
+const cancelFormEl = document.getElementById("cancel-ticket-form");
+const cancelSubtitleEl = document.getElementById("cancel-ticket-subtitle");
+const cancelReasonInputEl = document.getElementById("ticket-cancel-reason");
+const cancelFeedbackEl = document.getElementById("cancel-modal-feedback");
+const keepTicketBtn = document.getElementById("keep-ticket-btn");
+
+function showFeedback(el, message, type = "error") {
+    if (!el) return;
+    el.textContent = message;
+    el.className = `feedback ${type}`;
+    el.hidden = false;
 }
 
-function clearFeedback() {
-    feedbackEl.hidden = true;
-    feedbackEl.textContent = "";
+function hideFeedback(el) {
+    if (!el) return;
+    el.hidden = true;
+    el.textContent = "";
 }
 
-function canEditTicket(role) {
-    return role === ROLES.AGENT || role === ROLES.ADMIN;
+function normalizeText(value = "") {
+    return String(value)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .trim();
 }
 
-function canDeleteTicket(role) {
-    return role === ROLES.ADMIN;
+function normalizeStatus(value, fallback = "aberto") {
+    const raw = String(value || "")
+        .trim()
+        .toLowerCase();
+    return STATUS_ALIASES[raw] || fallback;
 }
 
-function normalizeTicketsResponse(payload) {
-    if (Array.isArray(payload)) return payload;
-    if (Array.isArray(payload?.tickets)) return payload.tickets;
-    if (Array.isArray(payload?.data)) return payload.data;
-    return [];
+function normalizePriority(value, fallback = "media") {
+    const raw = String(value || "")
+        .trim()
+        .toLowerCase();
+    return PRIORITY_ALIASES[raw] || fallback;
 }
 
-function createSelect(options, selectedValue, className) {
-    const select = document.createElement("select");
-    select.className = className;
+function formatDate(value) {
+    if (!value) return "";
 
-    for (const opt of options) {
-        const option = document.createElement("option");
-        option.value = opt.value;
-        option.textContent = opt.label;
-        if (opt.value === selectedValue) {
-            option.selected = true;
-        }
-        select.appendChild(option);
+    let date;
+    if (typeof value === "object") {
+        const seconds = value._seconds ?? value.seconds;
+        if (typeof seconds !== "number") return "";
+        const nanos = value._nanoseconds ?? value.nanoseconds ?? 0;
+        date = new Date(seconds * 1000 + Math.floor(nanos / 1e6));
+    } else {
+        date = new Date(value);
     }
+
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("pt-BR", {
+        dateStyle: "short",
+        timeStyle: "short",
+    });
+}
+
+function getRequesterEmail(ticket) {
+    return ticket.createdByEmail || ticket.requesterEmail || "";
+}
+
+function isTicketOwner(ticket) {
+    if (!currentUser) return false;
+    const ownerIds = [ticket.requesterId, ticket.createdByUid, ticket.userId]
+        .filter(Boolean)
+        .map(String);
+    if (ownerIds.includes(String(currentUser.uid))) return true;
+
+    const ownerEmail = getRequesterEmail(ticket).toLowerCase();
+    const currentEmail = String(currentUser.email || "").toLowerCase();
+    return Boolean(ownerEmail && currentEmail && ownerEmail === currentEmail);
+}
+
+function canManageTickets() {
+    return currentRole === "agent" || currentRole === "admin";
+}
+
+function canCancelTicket(ticket) {
+    const status = normalizeStatus(ticket.status, "aberto");
+    if (status === "cancelado" || status === "resolvido") return false;
+    return currentRole === "admin" || isTicketOwner(ticket);
+}
+
+function canDeleteTickets() {
+    return currentRole === "admin";
+}
+
+function getFilteredTickets() {
+    const query = normalizeText(filterState.search);
+
+    return allTickets.filter((ticket) => {
+        const ticketStatus = normalizeStatus(ticket.status, "");
+        const ticketPriority = normalizePriority(ticket.priority, "");
+
+        const matchesStatus =
+            !filterState.status || ticketStatus === filterState.status;
+        const matchesPriority =
+            !filterState.priority || ticketPriority === filterState.priority;
+
+        if (!matchesStatus || !matchesPriority) return false;
+        if (!query) return true;
+
+        const requester = getRequesterEmail(ticket);
+        const interactionsText = Array.isArray(ticket.interactions)
+            ? ticket.interactions
+                  .map((i) => i?.message || i?.text || "")
+                  .join(" ")
+            : "";
+        const haystack = normalizeText(
+            `${ticket.title ?? ""} ${ticket.description ?? ""} ${ticket.resolution ?? ""} ${ticket.cancelReason ?? ""} ${interactionsText} ${ticket.id ?? ""} ${requester}`,
+        );
+        return haystack.includes(query);
+    });
+}
+
+function updateTicketsCount(visibleCount, totalCount) {
+    if (!ticketsCountEl) return;
+
+    if (totalCount === 0) {
+        ticketsCountEl.textContent = "Nenhum chamado cadastrado.";
+        return;
+    }
+
+    const hasActiveFilter = Boolean(
+        filterState.search.trim() || filterState.status || filterState.priority,
+    );
+
+    ticketsCountEl.textContent = hasActiveFilter
+        ? `Exibindo ${visibleCount} de ${totalCount} chamados.`
+        : `Total: ${totalCount} chamado(s).`;
+}
+
+function renderEmptyState(message) {
+    ticketsListEl.innerHTML = "";
+    const emptyEl = document.createElement("p");
+    emptyEl.className = "empty-state muted";
+    emptyEl.textContent = message;
+    ticketsListEl.appendChild(emptyEl);
+}
+
+function createSelect(optionsMap, selectedValue, ariaLabel) {
+    const select = document.createElement("select");
+    select.setAttribute("aria-label", ariaLabel);
+
+    Object.entries(optionsMap).forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        if (value === selectedValue) option.selected = true;
+        select.appendChild(option);
+    });
 
     return select;
 }
 
-function renderTickets(tickets) {
-    listEl.innerHTML = "";
+function setupModalDismiss(modalEl, cancelBtn, onCancel) {
+    cancelBtn?.addEventListener("click", () => {
+        modalEl?.close();
+        onCancel();
+    });
 
-    if (!tickets.length) {
-        statusEl.textContent = "Nenhum chamado encontrado.";
-        statusEl.hidden = false;
+    modalEl?.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        modalEl.close();
+        onCancel();
+    });
+}
+
+setupModalDismiss(resolveModalEl, cancelResolveBtn, () => {
+    const ctx = pendingResolveContext;
+    pendingResolveContext = null;
+    ctx?.onDone(false);
+});
+
+setupModalDismiss(editModalEl, cancelEditBtn, () => {
+    const ctx = pendingEditContext;
+    pendingEditContext = null;
+    ctx?.onDone(false);
+});
+
+setupModalDismiss(interactionModalEl, cancelInteractionBtn, () => {
+    const ctx = pendingInteractionContext;
+    pendingInteractionContext = null;
+    ctx?.onDone(false);
+});
+
+setupModalDismiss(cancelModalEl, keepTicketBtn, () => {
+    const ctx = pendingCancelContext;
+    pendingCancelContext = null;
+    ctx?.onDone(false);
+});
+
+function openResolveModal(ticket, nextPriority, onDone) {
+    if (!resolveModalEl || typeof resolveModalEl.showModal !== "function") {
+        const solution = window.prompt(
+            `Informe a solução para resolver o chamado "${ticket.title}":`,
+            ticket.resolution || "",
+        );
+        if (!solution || !solution.trim()) {
+            onDone(false);
+            return;
+        }
+        handleUpdateTicket(ticket.id, {
+            status: "resolvido",
+            priority: nextPriority,
+            resolution: solution.trim(),
+        })
+            .then(() => onDone(true))
+            .catch((err) => {
+                showFeedback(
+                    ticketsFeedbackEl,
+                    err?.message || "Erro ao resolver chamado.",
+                );
+                onDone(false);
+            });
         return;
     }
 
-    statusEl.hidden = true;
-    const editable = canEditTicket(currentUser?.role);
-    const deletable = canDeleteTicket(currentUser?.role);
+    pendingResolveContext = { ticket, nextPriority, onDone };
+    hideFeedback(resolveFeedbackEl);
+    if (resolveSubtitleEl) {
+        resolveSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+    }
+    if (resolutionInputEl) {
+        resolutionInputEl.value = ticket.resolution || "";
+    }
+    resolveModalEl.showModal();
+    resolutionInputEl?.focus();
+}
 
-    for (const ticket of tickets) {
+resolveFormEl?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingResolveContext) return;
+
+    const resolution = String(resolutionInputEl?.value || "").trim();
+    if (!resolution) {
+        showFeedback(resolveFeedbackEl, "Informe a solução antes de resolver.");
+        return;
+    }
+
+    const { ticket, nextPriority, onDone } = pendingResolveContext;
+    const submitBtn = resolveFormEl.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        await handleUpdateTicket(ticket.id, {
+            status: "resolvido",
+            priority: nextPriority,
+            resolution,
+        });
+        pendingResolveContext = null;
+        resolveModalEl.close();
+        onDone(true);
+    } catch (err) {
+        showFeedback(
+            resolveFeedbackEl,
+            err?.message || "Erro ao resolver o chamado.",
+        );
+        onDone(false);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+function openEditModal(ticket, onDone) {
+    if (!editModalEl || typeof editModalEl.showModal !== "function") {
+        onDone(false);
+        return;
+    }
+
+    pendingEditContext = { ticket, onDone };
+    hideFeedback(editFeedbackEl);
+    if (editSubtitleEl) {
+        editSubtitleEl.textContent = `ID: ${ticket.id}`;
+    }
+    if (editTitleInputEl) editTitleInputEl.value = ticket.title || "";
+    if (editPriorityInputEl) {
+        editPriorityInputEl.value = normalizePriority(ticket.priority, "media");
+    }
+    if (editDescriptionInputEl) {
+        editDescriptionInputEl.value = ticket.description || "";
+    }
+    editModalEl.showModal();
+    editTitleInputEl?.focus();
+}
+
+editFormEl?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingEditContext) return;
+
+    const title = String(editTitleInputEl?.value || "").trim();
+    const description = String(editDescriptionInputEl?.value || "").trim();
+    const priority = normalizePriority(editPriorityInputEl?.value, "media");
+
+    if (!title || !description) {
+        showFeedback(editFeedbackEl, "Preencha título e descrição.");
+        return;
+    }
+
+    const { ticket, onDone } = pendingEditContext;
+    const submitBtn = editFormEl.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        await handleUpdateTicket(ticket.id, { title, description, priority });
+        pendingEditContext = null;
+        editModalEl.close();
+        onDone(true);
+    } catch (err) {
+        showFeedback(editFeedbackEl, err?.message || "Erro ao editar chamado.");
+        onDone(false);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+function openInteractionModal(ticket, onDone) {
+    if (
+        !interactionModalEl ||
+        typeof interactionModalEl.showModal !== "function"
+    ) {
+        onDone(false);
+        return;
+    }
+
+    pendingInteractionContext = { ticket, onDone };
+    hideFeedback(interactionFeedbackEl);
+    if (interactionSubtitleEl) {
+        interactionSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+    }
+    if (interactionInputEl) interactionInputEl.value = "";
+    interactionModalEl.showModal();
+    interactionInputEl?.focus();
+}
+
+interactionFormEl?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingInteractionContext) return;
+
+    const message = String(interactionInputEl?.value || "").trim();
+    if (!message) {
+        showFeedback(
+            interactionFeedbackEl,
+            "Descreva a interação antes de salvar.",
+        );
+        return;
+    }
+
+    const { ticket, onDone } = pendingInteractionContext;
+    const submitBtn = interactionFormEl.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        await handleAddInteraction(ticket.id, message);
+        pendingInteractionContext = null;
+        interactionModalEl.close();
+        onDone(true);
+    } catch (err) {
+        showFeedback(
+            interactionFeedbackEl,
+            err?.message || "Erro ao registrar interação.",
+        );
+        onDone(false);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+function openCancelModal(ticket, onDone) {
+    if (!cancelModalEl || typeof cancelModalEl.showModal !== "function") {
+        onDone(false);
+        return;
+    }
+
+    pendingCancelContext = { ticket, onDone };
+    hideFeedback(cancelFeedbackEl);
+    if (cancelSubtitleEl) {
+        cancelSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+    }
+    if (cancelReasonInputEl) cancelReasonInputEl.value = "";
+    cancelModalEl.showModal();
+    cancelReasonInputEl?.focus();
+}
+
+cancelFormEl?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!pendingCancelContext) return;
+
+    const cancelReason = String(cancelReasonInputEl?.value || "").trim();
+    if (!cancelReason) {
+        showFeedback(cancelFeedbackEl, "Informe o motivo do cancelamento.");
+        return;
+    }
+
+    const { ticket, onDone } = pendingCancelContext;
+    const submitBtn = cancelFormEl.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        await handleUpdateTicket(ticket.id, {
+            status: "cancelado",
+            cancelReason,
+        });
+        pendingCancelContext = null;
+        cancelModalEl.close();
+        onDone(true);
+    } catch (err) {
+        showFeedback(
+            cancelFeedbackEl,
+            err?.message || "Erro ao cancelar chamado.",
+        );
+        onDone(false);
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
+
+function renderInteractions(ticket) {
+    const interactions = Array.isArray(ticket.interactions)
+        ? ticket.interactions
+        : [];
+    if (interactions.length === 0) return null;
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "ticket-interactions";
+
+    const heading = document.createElement("p");
+    heading.className = "ticket-interactions-title";
+    heading.textContent = `Interações (${interactions.length})`;
+    wrapper.appendChild(heading);
+
+    const list = document.createElement("ul");
+    list.className = "interaction-list";
+
+    interactions.forEach((entry) => {
+        const li = document.createElement("li");
+        li.className = "interaction-item";
+
+        const text = document.createElement("p");
+        text.textContent = entry?.message || entry?.text || "";
+
+        const meta = document.createElement("span");
+        meta.className = "interaction-meta";
+        const dateLabel = formatDate(entry?.createdAt);
+        const author = entry?.authorEmail || entry?.author || "";
+        meta.textContent = [author, dateLabel].filter(Boolean).join(" • ");
+
+        li.append(text);
+        if (meta.textContent) li.append(meta);
+        list.appendChild(li);
+    });
+
+    wrapper.appendChild(list);
+    return wrapper;
+}
+
+function renderTickets(tickets) {
+    ticketsListEl.innerHTML = "";
+
+    tickets.forEach((ticket) => {
         const article = document.createElement("article");
         article.className = "ticket-item";
+        article.dataset.id = ticket.id;
 
         const header = document.createElement("div");
         header.className = "ticket-header";
 
         const title = document.createElement("h3");
-        title.textContent = ticket.title || "(Sem título)";
+        title.textContent = ticket.title || "Sem título";
 
-        const meta = document.createElement("span");
-        meta.className = "badge";
-        meta.textContent = `Status: ${ticket.status || "aberto"} | Prioridade: ${ticket.priority || "media"}`;
+        const badges = document.createElement("div");
+        badges.className = "badges";
 
-        header.append(title, meta);
+        const statusKey = normalizeStatus(ticket.status, "aberto");
+        const statusBadge = document.createElement("span");
+        statusBadge.className = `badge status-${statusKey}`;
+        statusBadge.textContent =
+            STATUS_LABELS[statusKey] || ticket.status || "Aberto";
 
-        const desc = document.createElement("p");
-        desc.textContent = ticket.description || "";
+        const priorityKey = normalizePriority(ticket.priority, "media");
+        const priorityBadge = document.createElement("span");
+        priorityBadge.className = `badge priority-${priorityKey}`;
+        priorityBadge.textContent = PRIORITY_LABELS[priorityKey] || "Média";
 
-        article.append(header, desc);
+        badges.append(statusBadge, priorityBadge);
+        header.append(title, badges);
 
-        if (editable || deletable) {
+        const description = document.createElement("p");
+        description.className = "ticket-description";
+        description.textContent = ticket.description || "";
+
+        const requester = getRequesterEmail(ticket);
+        const meta = document.createElement("p");
+        meta.className = "ticket-meta muted";
+        const createdAt = formatDate(ticket.createdAt);
+        meta.textContent = [
+            ticket.id ? `ID: ${ticket.id}` : "",
+            requester ? `Solicitante: ${requester}` : "",
+            createdAt ? `Criado em: ${createdAt}` : "",
+        ]
+            .filter(Boolean)
+            .join(" • ");
+
+        article.append(header, description, meta);
+
+        if (statusKey === "resolvido" && ticket.resolution) {
+            const resolutionEl = document.createElement("p");
+            resolutionEl.className = "ticket-resolution";
+            resolutionEl.textContent = `Solução: ${ticket.resolution}`;
+            article.appendChild(resolutionEl);
+        }
+
+        if (statusKey === "cancelado" && ticket.cancelReason) {
+            const cancelEl = document.createElement("p");
+            cancelEl.className = "ticket-cancel-reason";
+            cancelEl.textContent = `Motivo do cancelamento: ${ticket.cancelReason}`;
+            article.appendChild(cancelEl);
+        }
+
+        const interactionsEl = renderInteractions(ticket);
+        if (interactionsEl) article.appendChild(interactionsEl);
+
+        const showManage = canManageTickets();
+        const showCancel = canCancelTicket(ticket);
+        const showDelete = canDeleteTickets();
+
+        if (showManage || showCancel || showDelete) {
             const actions = document.createElement("div");
             actions.className = "ticket-actions";
 
-            if (editable) {
-                const statusSelect = createSelect(
-                    STATUS_OPTIONS,
-                    ticket.status || "aberto",
-                    "status-select",
+            if (showManage) {
+                const statusOptions = {
+                    aberto: "Aberto",
+                    em_andamento: "Em andamento",
+                };
+                const currentSelectableStatus =
+                    statusKey === "em_andamento" ? "em_andamento" : "aberto";
+
+                const statusControl = createSelect(
+                    statusOptions,
+                    currentSelectableStatus,
+                    "Alterar status do chamado",
                 );
-                const prioritySelect = createSelect(
-                    PRIORITY_OPTIONS,
-                    ticket.priority || "media",
-                    "priority-select",
+                const priorityControl = createSelect(
+                    PRIORITY_LABELS,
+                    priorityKey,
+                    "Alterar prioridade do chamado",
                 );
-                const saveBtn = document.createElement("button");
-                saveBtn.type = "button";
-                saveBtn.className = "btn-primary";
-                saveBtn.textContent = "Salvar";
-                saveBtn.addEventListener("click", async () => {
-                    clearFeedback();
-                    saveBtn.disabled = true;
+
+                const saveStatusBtn = document.createElement("button");
+                saveStatusBtn.type = "button";
+                saveStatusBtn.className = "btn-secondary";
+                saveStatusBtn.textContent = "Salvar status";
+                saveStatusBtn.disabled =
+                    statusKey === "resolvido" || statusKey === "cancelado";
+
+                saveStatusBtn.addEventListener("click", async () => {
+                    saveStatusBtn.disabled = true;
+                    saveStatusBtn.textContent = "Salvando...";
+                    hideFeedback(ticketsFeedbackEl);
+
                     try {
-                        await ticketsApi.update(ticket.id, {
-                            status: statusSelect.value,
-                            priority: prioritySelect.value,
+                        await handleUpdateTicket(ticket.id, {
+                            status: normalizeStatus(statusControl.value),
+                            priority: normalizePriority(priorityControl.value),
                         });
-                        showFeedback("Chamado atualizado com sucesso.");
-                        await loadTickets();
                     } catch (err) {
-                        showFeedback(err.message, true);
+                        showFeedback(
+                            ticketsFeedbackEl,
+                            err?.message || "Erro ao atualizar chamado.",
+                        );
                     } finally {
-                        saveBtn.disabled = false;
+                        saveStatusBtn.disabled =
+                            statusKey === "resolvido" ||
+                            statusKey === "cancelado";
+                        saveStatusBtn.textContent = "Salvar status";
                     }
                 });
-                actions.append(statusSelect, prioritySelect, saveBtn);
+
+                const editBtn = document.createElement("button");
+                editBtn.type = "button";
+                editBtn.className = "btn-secondary";
+                editBtn.textContent = "Editar";
+                editBtn.addEventListener("click", () => {
+                    editBtn.disabled = true;
+                    openEditModal(ticket, () => {
+                        editBtn.disabled = false;
+                    });
+                });
+
+                const interactionBtn = document.createElement("button");
+                interactionBtn.type = "button";
+                interactionBtn.className = "btn-secondary";
+                interactionBtn.textContent = "Interação";
+                interactionBtn.addEventListener("click", () => {
+                    interactionBtn.disabled = true;
+                    openInteractionModal(ticket, () => {
+                        interactionBtn.disabled = false;
+                    });
+                });
+
+                const resolveBtn = document.createElement("button");
+                resolveBtn.type = "button";
+                resolveBtn.className = "btn-success";
+                resolveBtn.textContent = "Resolver";
+                resolveBtn.disabled =
+                    statusKey === "resolvido" || statusKey === "cancelado";
+                resolveBtn.addEventListener("click", () => {
+                    resolveBtn.disabled = true;
+                    openResolveModal(ticket, priorityKey, () => {
+                        resolveBtn.disabled =
+                            statusKey === "resolvido" ||
+                            statusKey === "cancelado";
+                    });
+                });
+
+                actions.append(
+                    statusControl,
+                    priorityControl,
+                    saveStatusBtn,
+                    editBtn,
+                    interactionBtn,
+                    resolveBtn,
+                );
             }
 
-            if (deletable) {
+            if (showCancel) {
+                const cancelBtn = document.createElement("button");
+                cancelBtn.type = "button";
+                cancelBtn.className = "btn-secondary";
+                cancelBtn.textContent = "Cancelar chamado";
+                cancelBtn.addEventListener("click", () => {
+                    cancelBtn.disabled = true;
+                    openCancelModal(ticket, () => {
+                        cancelBtn.disabled = false;
+                    });
+                });
+                actions.appendChild(cancelBtn);
+            }
+
+            if (showDelete) {
                 const deleteBtn = document.createElement("button");
                 deleteBtn.type = "button";
                 deleteBtn.className = "btn-danger";
                 deleteBtn.textContent = "Excluir";
+
                 deleteBtn.addEventListener("click", async () => {
-                    if (!window.confirm(`Excluir o chamado "${ticket.title}"?`))
-                        return;
-                    clearFeedback();
+                    const confirmed = window.confirm(
+                        `Deseja realmente excluir o chamado "${ticket.title}"?`,
+                    );
+                    if (!confirmed) return;
+
                     deleteBtn.disabled = true;
+                    deleteBtn.textContent = "Excluindo...";
+                    hideFeedback(ticketsFeedbackEl);
+
                     try {
-                        await ticketsApi.remove(ticket.id);
-                        showFeedback("Chamado excluído.");
-                        await loadTickets();
+                        await handleDeleteTicket(ticket.id);
                     } catch (err) {
-                        showFeedback(err.message, true);
-                    } finally {
+                        showFeedback(
+                            ticketsFeedbackEl,
+                            err?.message || "Erro ao excluir chamado.",
+                        );
                         deleteBtn.disabled = false;
+                        deleteBtn.textContent = "Excluir";
                     }
                 });
                 actions.appendChild(deleteBtn);
             }
+
             article.appendChild(actions);
         }
-        listEl.appendChild(article);
-    }
+
+        ticketsListEl.appendChild(article);
+    });
 }
 
-async function loadTickets() {
-    statusEl.textContent = "Carregando chamados...";
-    statusEl.hidden = false;
+function applyFiltersAndRender() {
+    const filtered = getFilteredTickets();
+    updateTicketsCount(filtered.length, allTickets.length);
 
-    try {
-        const response = await ticketsApi.list();
-        const tickets = normalizeTicketsResponse(response);
-        renderTickets(tickets);
-    } catch (err) {
-        listEl.innerHTML = "";
-        statusEl.textContent = "Não foi possível carregar os chamados.";
-        showFeedback(err.message, true);
-    }
-}
-
-createForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    clearFeedback();
-
-    const title = createForm.title.value.trim();
-    const description = createForm.description.value.trim();
-    const priority = createForm.priority.value;
-
-    if (title.length < 3 || description.length < 5) {
-        showFeedback(
-            "Preencha um título (mín. 3 caracteres) e descrição (mín. 5 caracteres).",
-            true,
-        );
+    if (allTickets.length === 0) {
+        renderEmptyState("Nenhum chamado encontrado.");
         return;
     }
 
-    const submitBtn = createForm.querySelector('button[type="submit"]');
-    submitBtn.disabled = true;
+    if (filtered.length === 0) {
+        renderEmptyState(
+            "Nenhum chamado corresponde aos filtros selecionados.",
+        );
+        return;
+    }
+    renderTickets(filtered);
+}
+
+async function loadTickets() {
+    hideFeedback(ticketsFeedbackEl);
+    refreshTicketsBtn.disabled = true;
 
     try {
-        await ticketsApi.create({ title, description, priority });
-        createForm.reset();
-        createForm.priority.value = "media";
-        showFeedback("Chamado criado com sucesso.");
+        const data = await apiFetch("/api/tickets");
+        const rawList = Array.isArray(data)
+            ? data
+            : data?.data ||
+              data?.tickets ||
+              data?.items ||
+              data?.chamados ||
+              [];
+
+        allTickets = rawList.map((ticket) => ({
+            ...ticket,
+            id: ticket.id ?? ticket.docId ?? ticket._id ?? "",
+            interactions: Array.isArray(ticket.interactions)
+                ? ticket.interactions
+                : [],
+        }));
+        applyFiltersAndRender();
+    } catch (err) {
+        showFeedback(
+            ticketsFeedbackEl,
+            err?.message || "Não foi possível carregar os chamados.",
+        );
+    } finally {
+        refreshTicketsBtn.disabled = false;
+    }
+}
+
+async function handleCreateTicket(event) {
+    event.preventDefault();
+    hideFeedback(formFeedbackEl);
+
+    const formData = new FormData(newTicketForm);
+    const title = String(formData.get("title") || "").trim();
+    const description = String(formData.get("description") || "").trim();
+    const priority = normalizePriority(formData.get("priority"), "media");
+
+    if (!title || !description) {
+        showFeedback(formFeedbackEl, "Preencha título e descrição do chamado.");
+        return;
+    }
+
+    createTicketBtn.disabled = true;
+    createTicketBtn.textContent = "Enviando...";
+
+    try {
+        await apiFetch("/api/tickets", {
+            method: "POST",
+            body: JSON.stringify({ title, description, priority }),
+        });
+
+        newTicketForm.reset();
+        showFeedback(formFeedbackEl, "Chamado criado com sucesso!", "success");
         await loadTickets();
     } catch (err) {
-        showFeedback(err.message, true);
+        showFeedback(
+            formFeedbackEl,
+            err?.message || "Erro ao criar o chamado.",
+        );
     } finally {
-        submitBtn.disabled = false;
+        createTicketBtn.disabled = false;
+        createTicketBtn.textContent = "Abrir Chamado";
     }
-});
+}
 
-refreshBtn.addEventListener("click", () => {
-    clearFeedback();
-    loadTickets();
-});
+async function handleUpdateTicket(ticketId, updates) {
+    const updated = await apiFetch(`/api/tickets/${ticketId}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+    });
 
-logoutBtn.addEventListener("click", async () => {
-    await signOutUser();
+    const updatedItem = updated?.data || updated || {};
+
+    allTickets = allTickets.map((item) =>
+        item.id === ticketId
+            ? {
+                  ...item,
+                  ...updates,
+                  ...updatedItem,
+                  interactions: Array.isArray(updatedItem.interactions)
+                      ? updatedItem.interactions
+                      : item.interactions,
+              }
+            : item,
+    );
+    applyFiltersAndRender();
+}
+
+async function handleAddInteraction(ticketId, message) {
+    const newEntry = {
+        message,
+        authorEmail: currentUser?.email || "",
+        createdAt: new Date().toISOString(),
+    };
+
+    try {
+        const response = await apiFetch(
+            `/api/tickets/${ticketId}/interactions`,
+            {
+                method: "POST",
+                body: JSON.stringify({ message }),
+            },
+        );
+
+        const updatedTicket = response?.data || response;
+        if (updatedTicket && Array.isArray(updatedTicket.interactions)) {
+            allTickets = allTickets.map((item) =>
+                item.id === ticketId
+                    ? { ...item, interactions: updatedTicket.interactions }
+                    : item,
+            );
+            applyFiltersAndRender();
+            return;
+        }
+    } catch (err) {
+        // Fallback caso o backend ainda não tenha rota dedicada de interações
+        if (err?.status !== 404) throw err;
+    }
+
+    const currentTicket = allTickets.find((item) => item.id === ticketId);
+    const nextInteractions = [...(currentTicket?.interactions || []), newEntry];
+
+    await handleUpdateTicket(ticketId, { interactions: nextInteractions });
+}
+
+async function handleDeleteTicket(ticketId) {
+    await apiFetch(`/api/tickets/${ticketId}`, {
+        method: "DELETE",
+    });
+
+    allTickets = allTickets.filter((item) => item.id !== ticketId);
+    applyFiltersAndRender();
+}
+
+function bindFilterEvents() {
+    searchInput?.addEventListener("input", (event) => {
+        filterState.search = event.target.value;
+        applyFiltersAndRender();
+    });
+
+    statusSelect?.addEventListener("change", (event) => {
+        filterState.status = normalizeStatus(event.target.value, "");
+        applyFiltersAndRender();
+    });
+
+    prioritySelect?.addEventListener("change", (event) => {
+        filterState.priority = normalizePriority(event.target.value, "");
+        applyFiltersAndRender();
+    });
+
+    clearFiltersBtn?.addEventListener("click", () => {
+        filterState.search = "";
+        filterState.status = "";
+        filterState.priority = "";
+
+        if (searchInput) searchInput.value = "";
+        if (statusSelect) statusSelect.value = "";
+        if (prioritySelect) prioritySelect.value = "";
+
+        applyFiltersAndRender();
+    });
+}
+
+logoutBtn?.addEventListener("click", async () => {
+    await logout();
     window.location.href = "./login.html";
 });
+
+newTicketForm?.addEventListener("submit", handleCreateTicket);
+refreshTicketsBtn?.addEventListener("click", loadTickets);
+bindFilterEvents();
 
 onAuthChange(async (user) => {
     if (!user) {
@@ -233,6 +990,10 @@ onAuthChange(async (user) => {
     }
 
     currentUser = user;
-    userInfoEl.textContent = `${user.email || user.uid} (${user.role})`;
+    currentRole = user.role || (await getUserRole(user));
+
+    if (userInfoEl) {
+        userInfoEl.textContent = `${currentUser.email} • Perfil: ${currentRole}`;
+    }
     await loadTickets();
 });
