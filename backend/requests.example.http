@@ -1,0 +1,81 @@
+@baseUrl = http://localhost:3210
+@apiUrl = {{baseUrl}}/api/tickets
+
+@adminToken = COLOQUE_AQUI_O_ID_TOKEN_ADMIN
+@agentToken = COLOQUE_AQUI_O_ID_TOKEN_AGENT
+@userToken  = COLOQUE_AQUI_O_ID_TOKEN_USER
+
+@ticketId = SUBSTITUA_PELO_ID_DO_CHAMADO
+@missingTicketId = id-inexistente-999999
+
+### 1. Health check (200 OK)
+GET {{baseUrl}}/health
+
+### 2. Sem token (401 Unauthorized)
+GET {{apiUrl}}
+
+### 3. Token inválido (401 Unauthorized)
+GET {{apiUrl}}
+Authorization: Bearer token-invalido
+
+### 4. Criar chamado (201 Created)
+POST {{apiUrl}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "title": "Erro ao acessar VPN corporativa",
+  "description": "Ao conectar fora da rede local, o cliente retorna timeout.",
+  "priority": "alta"
+}
+
+### 5. Listar chamados como admin (200 OK)
+GET {{apiUrl}}
+Authorization: Bearer {{adminToken}}
+
+### 6. Listar chamados como user (200 OK - apenas requesterId == uid)
+GET {{apiUrl}}
+Authorization: Bearer {{userToken}}
+
+### 7. Buscar chamado por ID (200 OK)
+GET {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{adminToken}}
+
+### 8. Buscar chamado inexistente (404 Not Found)
+GET {{apiUrl}}/{{missingTicketId}}
+Authorization: Bearer {{adminToken}}
+
+### 9. Atualizar chamado como user (403 Forbidden - se rota tiver RBAC)
+PATCH {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{userToken}}
+Content-Type: application/json
+
+{
+  "status": "em_andamento"
+}
+
+### 10. Atualizar chamado como agent (200 OK)
+PATCH {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{agentToken}}
+Content-Type: application/json
+
+{
+  "status": "em_andamento",
+  "priority": "media"
+}
+
+### 11. Excluir chamado como user (403 Forbidden)
+DELETE {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{userToken}}
+
+### 12. Excluir chamado como agent (403 Forbidden)
+DELETE {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{agentToken}}
+
+### 13. Excluir chamado inexistente (404 Not Found)
+DELETE {{apiUrl}}/{{missingTicketId}}
+Authorization: Bearer {{adminToken}}
+
+### 14. Excluir chamado como admin (204 No Content)
+DELETE {{apiUrl}}/{{ticketId}}
+Authorization: Bearer {{adminToken}}
