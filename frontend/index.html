@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Chamados - Porta de Chamados</title>
+        <link rel="stylesheet" href="./css/styles.css" />
+    </head>
+    <body>
+        <header class="topbar">
+            <div>
+                <h1>Portal de Chamados</h1>
+                <p id="user-info" class="muted">Carregando sessão...</p>
+            </div>
+            <button id="logout-btn" type="button" class="btn-secondary">
+                Sair
+            </button>
+        </header>
+
+        <main class="container">
+            <p id="feedback" class="feedback" role="alert" hidden></p>
+
+            <section class="card" aria-labelledby="new-ticket-heading">
+                <h2 id="new-ticket-heading">Novo Chamado</h2>
+                <form id="create-ticket-form" class="form-grid">
+                    <label for="title">Título</label>
+                    <input
+                        id="title"
+                        name="title"
+                        type="text"
+                        minlength="3"
+                        required
+                        placeholder="Ex.: Erro ao acessar VPN corporativa"
+                    />
+                    <label for="description">Descrição</label>
+                    <textarea
+                        id="description"
+                        name="description"
+                        rows="3"
+                        minlength="5"
+                        required
+                        placeholder="Descreva o problema com detalhes..."
+                    ></textarea>
+                    <label for="priority">Prioridade</label>
+                    <select id="priority" name="priority">
+                        <option value="baixa">Baixa</option>
+                        <option value="media" selected>Média</option>
+                        <option value="alta">Alta</option>
+                        <option value="critica">Crítica</option>
+                    </select>
+
+                    <button type="submit" class="btn-primary">
+                        Abrir Chamado
+                    </button>
+                </form>
+            </section>
+
+            <section class="card" aria-labelledby="tickets-list-heading">
+                <div class="section-header">
+                    <h2 id="tickets-list-heading">Chamados</h2>
+                    <button
+                        id="refresh-btn"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Atualizar
+                    </button>
+                </div>
+                <p id="tickets-status" class="muted">Carregando chamados...</p>
+                <div id="tickets-list" class="tickets-list"></div>
+            </section>
+        </main>
+        <script type="module" src="./js/tickets.js"></script>
+    </body>
+</html>

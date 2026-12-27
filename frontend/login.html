@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Login - Portal de Chamados</title>
+        <link rel="stylesheet" href="./css/styles.css" />
+        <link rel="stylesheet" href="./css/login.css" />
+    </head>
+    <body class="auth-page">
+        <main class="auth-card">
+            <h1>Entrar</h1>
+            <form id="login-form">
+                <label for="email">E-mail</label>
+                <input id="email" name="email" type="email" required />
+
+                <label for="password">Senha</label>
+                <input id="password" name="password" type="password" required />
+
+                <button type="submit" class="btn-primary">Acessar</button>
+            </form>
+            <p id="login-error" class="feedback error" role="alert" hidden></p>
+        </main>
+        <script type="module">
+            import { loginWithEmail, onAuthChange } from "./js/auth.js";
+
+            const form = document.getElementById("login-form");
+            const errorEl = document.getElementById("login-error");
+
+            onAuthChange((user) => {
+                if (user) {
+                    window.location.href = "./index.html";
+                }
+            });
+
+            form.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                errorEl.hidden = true;
+                errorEl.textContent = "";
+
+                const email = form.email.value.trim();
+                const password = form.password.value;
+
+                try {
+                    await loginWithEmail(email, password);
+                    window.location.href = "./index.html";
+                } catch (err) {
+                    errorEl.textContent =
+                        err?.message || "Falha ao autenticar.";
+                    errorEl.hidden = false;
+                }
+            });
+        </script>
+    </body>
+</html>

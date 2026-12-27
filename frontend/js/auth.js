@@ -1,0 +1,53 @@
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+    getAuth,
+    onAuthStateChanged,
+    signInWithEmailAndPassword,
+    signOut,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { FIREBASE_WEB_CONFIG } from "./config.js";
+
+const app = initializeApp(FIREBASE_WEB_CONFIG);
+const auth = getAuth(app);
+
+export async function loginWithEmail(email, password) {
+    const credential = await signInWithEmailAndPassword(auth, email, password);
+    return credential.user;
+}
+
+export async function signOutUser() {
+    await signOut(auth);
+}
+
+export async function getIdToken(forceRefresh = false) {
+    const user = auth.currentUser;
+    if (!user) return null;
+    return user.getIdToken(forceRefresh);
+}
+
+export async function getSessionUser() {
+    const user = auth.currentUser;
+    if (!user) return null;
+
+    const tokenResult = await user.getIdTokenResult();
+    return {
+        uid: user.uid,
+        email: user.email || null,
+        role: tokenResult.claims.role || "user",
+    };
+}
+
+export async function onAuthChange(callback) {
+    return onAuthStateChanged(auth, async (user) => {
+        if (!user) {
+            callback(null);
+            return;
+        }
+        const tokenResult = await user.getIdTokenResult();
+        callback({
+            uid: user.uid,
+            email: user.email || null,
+            role: tokenResult.claims.role || "user",
+        });
+    });
+}
