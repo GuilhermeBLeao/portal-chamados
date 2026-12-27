@@ -10,6 +10,8 @@
 backend/.env
 backend/.env.*
 !backend/.env.example
+backend/requests.http
+frontend/js/config.js
 
 # Credenciais do Firebase / Google Cloud (nunca versionar)
 **/*firebase-adminsdk*.json
