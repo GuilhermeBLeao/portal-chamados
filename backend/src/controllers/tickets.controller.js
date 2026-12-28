@@ -43,6 +43,7 @@ export async function update(req, res, next) {
         const ticket = await ticketsService.updateTicket(
             req.params.id,
             req.body,
+            req.user,
         );
         if (!ticket) {
             return res
@@ -50,6 +51,34 @@ export async function update(req, res, next) {
                 .json({ error: "NotFound", message: "Chamado não encontrado" });
         }
         return res.status(200).json({ data: ticket });
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function addInteraction(req, res, next) {
+    try {
+        const message = String(req.body?.message || "").trim();
+        if (!message) {
+            return res.status(400).json({
+                error: "ValidationError",
+                message: "Informe a mensagem da interação.",
+            });
+        }
+
+        const ticket = await ticketsService.addTicketInteraction(
+            req.params.id,
+            message,
+            req.user,
+        );
+
+        if (!ticket) {
+            return res
+                .status(404)
+                .json({ error: "NotFound", message: "Chamado não encontrado" });
+        }
+
+        return res.status(201).json({ data: ticket });
     } catch (err) {
         next(err);
     }
