@@ -62,6 +62,7 @@ const filterState = {
 };
 
 const userInfoEl = document.getElementById("user-info");
+const manageUsersLinkEl = document.getElementById("manage-users-link");
 const logoutBtn = document.getElementById("logout-btn");
 const newTicketForm = document.getElementById("new-ticket-form");
 const createTicketBtn = document.getElementById("create-ticket-btn");
@@ -74,6 +75,11 @@ const searchInput = document.getElementById("ticket-search");
 const statusSelect = document.getElementById("filter-status");
 const prioritySelect = document.getElementById("filter-priority");
 const clearFiltersBtn = document.getElementById("clear-filters");
+
+if (manageUsersLinkEl) {
+    manageUsersLinkEl.hidden = true;
+    manageUsersLinkEl.style.display = "none";
+}
 
 // Modais
 const resolveModalEl = document.getElementById("resolve-ticket-modal");
@@ -1023,10 +1029,20 @@ onAuthChange(async (user) => {
     }
 
     currentUser = user;
-    currentRole = user.role || (await getUserRole(user));
+    const rawRole = user.role || (await getUserRole(user));
+    currentRole = String(rawRole || "user")
+        .trim()
+        .toLowerCase();
 
     if (userInfoEl) {
         userInfoEl.textContent = `${currentUser.email} • Perfil: ${currentRole}`;
     }
+
+    if (manageUsersLinkEl) {
+        const isAdmin = currentRole === "admin";
+        manageUsersLinkEl.hidden = !isAdmin;
+        manageUsersLinkEl.style.display = isAdmin ? "" : "none";
+    }
+
     await loadTickets();
 });

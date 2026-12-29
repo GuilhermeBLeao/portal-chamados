@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="pt-BR">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Gerenciar Usuários • Portal de Chamados</title>
+        <link
+            rel="icon"
+            type="image/svg+xml"
+            href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232563eb'/%3E%3Cpath d='M16 18h32a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4H29l-9 7v-7h-4a4 4 0 0 1-4-4V22a4 4 0 0 1 4-4z' fill='%23ffffff'/%3E%3Cpath d='M24 31l6 6 11-12' fill='none' stroke='%23171a21' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+        />
+        <link rel="stylesheet" href="./css/styles.css" />
+    </head>
+    <body>
+        <header class="topbar">
+            <div>
+                <h1>Portal de Chamados</h1>
+                <p id="user-info" class="muted">Carregando sessão...</p>
+            </div>
+            <div class="topbar-actions">
+                <a href="./index.html" class="btn-link">Chamados</a>
+                <button id="logout-btn" type="button" class="btn-secondary">
+                    Sair
+                </button>
+            </div>
+        </header>
+        <main class="container">
+            <section class="card" aria-labelledby="new-user-heading">
+                <h2 id="new-user-heading">Cadastrar Novo Usuário</h2>
+                <form id="new-user-form" class="form-grid">
+                    <div class="field">
+                        <label for="user-name">Nome (opcional)</label>
+                        <input
+                            id="user-name"
+                            name="displayName"
+                            type="text"
+                            maxlength="100"
+                            placeholder="Ex.: Maria Silva"
+                        />
+                    </div>
+
+                    <div class="field">
+                        <label for="user-role">Perfil</label>
+                        <select id="user-role" name="role">
+                            <option value="user" selected>User</option>
+                            <option value="agent">Agent</option>
+                            <option value="admin">Admin</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="user-email">E-mail</label>
+                        <input
+                            id="user-email"
+                            name="email"
+                            type="email"
+                            required
+                            placeholder="usuario@empresa.com"
+                            autocomplete="off"
+                        />
+                    </div>
+                    <div class="field">
+                        <label for="user-password">Senha inicial</label>
+                        <input
+                            id="user-password"
+                            name="password"
+                            type="password"
+                            required
+                            minlength="6"
+                            placeholder="Mínimo 6 caracteres"
+                            autocomplete="new-password"
+                        />
+                    </div>
+                    <div class="form-actions field-full">
+                        <button
+                            id="create-user-btn"
+                            type="submit"
+                            class="btn-primary"
+                        >
+                            Criar Usuário
+                        </button>
+                    </div>
+                </form>
+                <p
+                    id="user-form-feedback"
+                    class="feedback"
+                    role="status"
+                    hidden
+                ></p>
+            </section>
+            <section class="card" aria-labelledby="users-list-heading">
+                <div class="section-header">
+                    <h2 id="users-list-heading">Usuários Cadastrados</h2>
+                    <button
+                        id="refresh-users-btn"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Atualizar
+                    </button>
+                </div>
+                <p id="users-count" class="muted" aria-live="polite"></p>
+                <p id="users-feedback" class="feedback" role="alert" hidden></p>
+                <div id="users-list" class="tickets-list"></div>
+            </section>
+        </main>
+        <script type="module" src="./js/users.js"></script>
+    </body>
+</html>

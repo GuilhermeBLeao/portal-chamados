@@ -17,9 +17,19 @@
                 <h1>Portal de Chamados</h1>
                 <p id="user-info" class="muted">Carregando sessão...</p>
             </div>
-            <button id="logout-btn" type="button" class="btn-secondary">
-                Sair
-            </button>
+            <div class="topbar-actions">
+                <a
+                    id="manage-users-link"
+                    href="./users.html"
+                    class="btn-link"
+                    hidden
+                >
+                    Gerenciar Usuários
+                </a>
+                <button id="logout-btn" type="button" class="btn-secondary">
+                    Sair
+                </button>
+            </div>
         </header>
 
         <main class="container">
@@ -33,6 +43,7 @@
                             name="title"
                             type="text"
                             required
+                            minlength="3"
                             maxlength="120"
                             placeholder="Ex.: Erro ao emitir relatório"
                         />
@@ -53,8 +64,9 @@
                         <textarea
                             id="ticket-description"
                             name="description"
-                            rows="3"
+                            rows="4"
                             required
+                            minlength="5"
                             placeholder="Descreva o problema ou solicitação com detalhes..."
                         ></textarea>
                     </div>
@@ -91,7 +103,6 @@
                             id="ticket-search"
                             type="search"
                             placeholder="Buscar por título, descrição, solução ou ID..."
-                            autocomplete="off"
                         />
                     </div>
 
@@ -137,12 +148,15 @@
             </section>
         </main>
 
-        <!-- Modal: Resolver chamado -->
-        <dialog id="resolve-ticket-modal" class="modal">
-            <form id="resolve-ticket-form" method="dialog" class="modal-card">
-                <h3>Resolver chamado</h3>
+        <!-- Modal Resolver -->
+        <dialog
+            id="resolve-ticket-modal"
+            class="modal"
+            aria-labelledby="resolve-modal-title"
+        >
+            <form id="resolve-ticket-form" class="modal-card">
+                <h3 id="resolve-modal-title">Resolver chamado</h3>
                 <p id="resolve-ticket-subtitle" class="muted"></p>
-
                 <div class="field">
                     <label for="ticket-resolution">Solução aplicada</label>
                     <textarea
@@ -150,17 +164,15 @@
                         name="resolution"
                         rows="4"
                         required
-                        placeholder="Descreva a solução que resolveu o chamado..."
+                        placeholder="Descreva como o chamado foi resolvido..."
                     ></textarea>
                 </div>
-
                 <p
                     id="resolve-modal-feedback"
-                    class="feedback error"
+                    class="feedback"
                     role="alert"
                     hidden
                 ></p>
-
                 <div class="modal-actions">
                     <button
                         id="cancel-resolve-ticket"
@@ -170,18 +182,21 @@
                         Cancelar
                     </button>
                     <button type="submit" class="btn-success">
-                        Marcar como resolvido
+                        Confirmar resolução
                     </button>
                 </div>
             </form>
         </dialog>
 
-        <!-- Modal: Editar chamado -->
-        <dialog id="edit-ticket-modal" class="modal">
-            <form id="edit-ticket-form" method="dialog" class="modal-card">
-                <h3>Editar chamado</h3>
+        <!-- Modal Editar -->
+        <dialog
+            id="edit-ticket-modal"
+            class="modal"
+            aria-labelledby="edit-modal-title"
+        >
+            <form id="edit-ticket-form" class="modal-card">
+                <h3 id="edit-modal-title">Editar chamado</h3>
                 <p id="edit-ticket-subtitle" class="muted"></p>
-
                 <div class="field">
                     <label for="edit-ticket-title">Título</label>
                     <input
@@ -189,10 +204,10 @@
                         name="title"
                         type="text"
                         required
+                        minlength="3"
                         maxlength="120"
                     />
                 </div>
-
                 <div class="field">
                     <label for="edit-ticket-priority">Prioridade</label>
                     <select id="edit-ticket-priority" name="priority">
@@ -202,7 +217,6 @@
                         <option value="critica">Crítica</option>
                     </select>
                 </div>
-
                 <div class="field">
                     <label for="edit-ticket-description">Descrição</label>
                     <textarea
@@ -210,16 +224,15 @@
                         name="description"
                         rows="4"
                         required
+                        minlength="5"
                     ></textarea>
                 </div>
-
                 <p
                     id="edit-modal-feedback"
-                    class="feedback error"
+                    class="feedback"
                     role="alert"
                     hidden
                 ></p>
-
                 <div class="modal-actions">
                     <button
                         id="cancel-edit-ticket"
@@ -229,42 +242,39 @@
                         Cancelar
                     </button>
                     <button type="submit" class="btn-primary">
-                        Salvar edição
+                        Salvar alterações
                     </button>
                 </div>
             </form>
         </dialog>
 
-        <!-- Modal: Nova interação -->
-        <dialog id="interaction-ticket-modal" class="modal">
-            <form
-                id="interaction-ticket-form"
-                method="dialog"
-                class="modal-card"
-            >
-                <h3>Registrar interação</h3>
+        <!-- Modal Interação -->
+        <dialog
+            id="interaction-ticket-modal"
+            class="modal"
+            aria-labelledby="interaction-modal-title"
+        >
+            <form id="interaction-ticket-form" class="modal-card">
+                <h3 id="interaction-modal-title">Registrar interação</h3>
                 <p id="interaction-ticket-subtitle" class="muted"></p>
-
                 <div class="field">
-                    <label for="ticket-interaction-text"
-                        >Registro de atendimento / contato</label
-                    >
+                    <label for="ticket-interaction-text">
+                        Registro de atendimento / contato
+                    </label>
                     <textarea
                         id="ticket-interaction-text"
                         name="interaction"
                         rows="4"
                         required
-                        placeholder="Ex.: Falha no contato com o solicitante (telefone indisponível)."
+                        placeholder="Ex.: Tentativa de contato sem sucesso, aguardando retorno..."
                     ></textarea>
                 </div>
-
                 <p
                     id="interaction-modal-feedback"
-                    class="feedback error"
+                    class="feedback"
                     role="alert"
                     hidden
                 ></p>
-
                 <div class="modal-actions">
                     <button
                         id="cancel-interaction-ticket"
@@ -280,32 +290,33 @@
             </form>
         </dialog>
 
-        <!-- Modal: Cancelar chamado -->
-        <dialog id="cancel-ticket-modal" class="modal">
-            <form id="cancel-ticket-form" method="dialog" class="modal-card">
-                <h3>Cancelar chamado</h3>
+        <!-- Modal Cancelar -->
+        <dialog
+            id="cancel-ticket-modal"
+            class="modal"
+            aria-labelledby="cancel-modal-title"
+        >
+            <form id="cancel-ticket-form" class="modal-card">
+                <h3 id="cancel-modal-title">Cancelar chamado</h3>
                 <p id="cancel-ticket-subtitle" class="muted"></p>
-
                 <div class="field">
-                    <label for="ticket-cancel-reason"
-                        >Motivo do cancelamento</label
-                    >
+                    <label for="ticket-cancel-reason">
+                        Motivo do cancelamento
+                    </label>
                     <textarea
                         id="ticket-cancel-reason"
-                        name="reason"
-                        rows="3"
+                        name="cancelReason"
+                        rows="4"
                         required
                         placeholder="Informe o motivo do cancelamento..."
                     ></textarea>
                 </div>
-
                 <p
                     id="cancel-modal-feedback"
-                    class="feedback error"
+                    class="feedback"
                     role="alert"
                     hidden
                 ></p>
-
                 <div class="modal-actions">
                     <button
                         id="keep-ticket-btn"
