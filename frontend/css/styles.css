@@ -55,6 +55,34 @@ body {
     margin: 0.15rem 0 0;
 }
 
+.topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.btn-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.55rem 0.85rem;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--surface-elevated);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.btn-link[hidden] {
+    display: none;
+}
+
+.btn-link:hover {
+    background: #282e39;
+}
+
 .container {
     max-width: 980px;
     margin: 1.5rem auto;
@@ -313,6 +341,21 @@ button:disabled {
 .priority-critica {
     color: #fca5a5;
     border-color: rgba(239, 68, 68, 0.45);
+}
+
+.role-admin {
+    color: #fca5a5;
+    border-color: rgba(239, 68, 68, 0.45);
+}
+
+.role-agent {
+    color: #fde047;
+    border-color: rgba(234, 179, 8, 0.4);
+}
+
+.role-user {
+    color: #93c5fd;
+    border-color: rgba(59, 130, 246, 0.4);
 }
 
 .ticket-description {
