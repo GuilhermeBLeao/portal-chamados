@@ -24,12 +24,13 @@
                 </button>
             </div>
         </header>
+
         <main class="container">
             <section class="card" aria-labelledby="new-user-heading">
                 <h2 id="new-user-heading">Cadastrar Novo Usuário</h2>
                 <form id="new-user-form" class="form-grid">
                     <div class="field">
-                        <label for="user-name">Nome (opcional)</label>
+                        <label for="user-name">Nome</label>
                         <input
                             id="user-name"
                             name="displayName"
@@ -47,6 +48,7 @@
                             <option value="admin">Admin</option>
                         </select>
                     </div>
+
                     <div class="field">
                         <label for="user-email">E-mail</label>
                         <input
@@ -58,6 +60,7 @@
                             autocomplete="off"
                         />
                     </div>
+
                     <div class="field">
                         <label for="user-password">Senha inicial</label>
                         <input
@@ -70,6 +73,7 @@
                             autocomplete="new-password"
                         />
                     </div>
+
                     <div class="form-actions field-full">
                         <button
                             id="create-user-btn"
@@ -87,6 +91,7 @@
                     hidden
                 ></p>
             </section>
+
             <section class="card" aria-labelledby="users-list-heading">
                 <div class="section-header">
                     <h2 id="users-list-heading">Usuários Cadastrados</h2>
@@ -98,11 +103,66 @@
                         Atualizar
                     </button>
                 </div>
+
                 <p id="users-count" class="muted" aria-live="polite"></p>
                 <p id="users-feedback" class="feedback" role="alert" hidden></p>
                 <div id="users-list" class="tickets-list"></div>
             </section>
         </main>
+
+        <!-- Modal Editar Usuário -->
+        <dialog
+            id="edit-user-modal"
+            class="modal"
+            aria-labelledby="edit-user-modal-title"
+        >
+            <form id="edit-user-form" class="modal-card">
+                <h3 id="edit-user-modal-title">Editar usuário</h3>
+                <p id="edit-user-subtitle" class="muted"></p>
+                <div class="field">
+                    <label for="edit-user-name">Nome</label>
+                    <input
+                        id="edit-user-name"
+                        name="displayName"
+                        type="text"
+                        maxlength="100"
+                        placeholder="Ex.: Maria Silva"
+                    />
+                </div>
+                <div class="field">
+                    <label for="edit-user-password"
+                        >Nova senha (opcional)</label
+                    >
+                    <input
+                        id="edit-user-password"
+                        name="password"
+                        type="password"
+                        minlength="6"
+                        autocomplete="new-password"
+                        placeholder="Deixe em branco para manter a senha atual"
+                    />
+                </div>
+                <p
+                    id="edit-user-feedback"
+                    class="feedback"
+                    role="alert"
+                    hidden
+                ></p>
+                <div class="modal-actions">
+                    <button
+                        id="cancel-edit-user"
+                        type="button"
+                        class="btn-secondary"
+                    >
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn-primary">
+                        Salvar alterações
+                    </button>
+                </div>
+            </form>
+        </dialog>
+
         <script type="module" src="./js/users.js"></script>
     </body>
 </html>

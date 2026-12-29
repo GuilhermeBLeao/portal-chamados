@@ -17,6 +17,16 @@ const usersCountEl = document.getElementById("users-count");
 const usersFeedbackEl = document.getElementById("users-feedback");
 const usersListEl = document.getElementById("users-list");
 
+const editModalEl = document.getElementById("edit-user-modal");
+const editFormEl = document.getElementById("edit-user-form");
+const editSubtitleEl = document.getElementById("edit-user-subtitle");
+const editNameInputEl = document.getElementById("edit-user-name");
+const editPasswordInputEl = document.getElementById("edit-user-password");
+const editFeedbackEl = document.getElementById("edit-user-feedback");
+const cancelEditBtn = document.getElementById("cancel-edit-user");
+
+let editingUser = null;
+
 function showFeedback(el, message, type = "error") {
     if (!el) return;
     el.textContent = message;
@@ -29,6 +39,85 @@ function hideFeedback(el) {
     el.hidden = true;
     el.textContent = "";
 }
+
+function openEditUserModal(user) {
+    editingUser = user;
+    hideFeedback(editFeedbackEl);
+
+    if (editSubtitleEl) {
+        editSubtitleEl.textContent = `${user.email || "Sem e-mail"} • UID: ${user.uid}`;
+    }
+    if (editNameInputEl) {
+        editNameInputEl.value = user.displayName || "";
+    }
+    if (editPasswordInputEl) {
+        editPasswordInputEl.value = "";
+    }
+
+    if (editModalEl && typeof editModalEl.showModal === "function") {
+        editModalEl.showModal();
+        editNameInputEl?.focus();
+    }
+}
+
+cancelEditBtn?.addEventListener("click", () => {
+    editingUser = null;
+    editModalEl?.close();
+});
+
+editModalEl?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    editingUser = null;
+    editModalEl.close();
+});
+
+editFormEl?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!editingUser) return;
+
+    hideFeedback(editFeedbackEl);
+    const displayName = String(editNameInputEl?.value || "").trim();
+    const password = String(editPasswordInputEl?.value || "");
+
+    if (password && password.length < 6) {
+        showFeedback(
+            editFeedbackEl,
+            "A nova senha deve ter pelo menos 6 caracteres.",
+        );
+        return;
+    }
+
+    const payload = { displayName };
+    if (password) {
+        payload.password = password;
+    }
+
+    const submitBtn = editFormEl.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+
+    try {
+        await apiFetch(`/api/users/${encodeURIComponent(editingUser.uid)}`, {
+            method: "PATCH",
+            body: JSON.stringify(payload),
+        });
+
+        editingUser = null;
+        editModalEl.close();
+        showFeedback(
+            formFeedbackEl,
+            "Usuário atualizado com sucesso!",
+            "success",
+        );
+        await loadUsers();
+    } catch (err) {
+        showFeedback(
+            editFeedbackEl,
+            err?.message || "Erro ao atualizar usuário.",
+        );
+    } finally {
+        if (submitBtn) submitBtn.disabled = false;
+    }
+});
 
 function renderUsers(users) {
     usersListEl.innerHTML = "";
@@ -55,8 +144,9 @@ function renderUsers(users) {
         const header = document.createElement("div");
         header.className = "ticket-header";
 
+        const nameText = String(u.displayName || "").trim();
         const title = document.createElement("h3");
-        title.textContent = u.displayName || u.email || "Sem identificação";
+        title.textContent = nameText || "Sem nome";
 
         const badge = document.createElement("span");
         const roleKey = String(u.role || "user").toLowerCase();
@@ -74,7 +164,17 @@ function renderUsers(users) {
             .filter(Boolean)
             .join(" • ");
 
-        article.append(header, meta);
+        const actions = document.createElement("div");
+        actions.className = "ticket-actions";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn-secondary";
+        editBtn.textContent = "Editar";
+        editBtn.addEventListener("click", () => openEditUserModal(u));
+
+        actions.appendChild(editBtn);
+        article.append(header, meta, actions);
         usersListEl.appendChild(article);
     });
 }
