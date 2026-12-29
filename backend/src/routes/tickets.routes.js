@@ -14,12 +14,8 @@ router.use(authMiddleware);
 router.get("/", ticketsController.index);
 router.get("/:id", ticketsController.show);
 router.post("/", validateCreateTicket, ticketsController.store);
-router.patch(
-    "/:id",
-    requireRole("agent", "admin"),
-    validateUpdateTicket,
-    ticketsController.update,
-);
+router.patch("/:id", validateUpdateTicket, ticketsController.update);
+router.post("/:id/interactions", ticketsController.addInteraction);
 router.delete("/:id", requireRole("admin"), ticketsController.destroy);
 
 export default router;

@@ -173,6 +173,15 @@ function getRequesterEmail(ticket) {
     return ticket.createdByEmail || ticket.requesterEmail || "";
 }
 
+function isAdminUser() {
+    return currentRole === "admin";
+}
+
+function isTerminalStatus(ticket) {
+    const status = normalizeStatus(ticket.status, "aberto");
+    return status === "resolvido" || status === "cancelado";
+}
+
 function isTicketOwner(ticket) {
     if (!currentUser) return false;
     const ownerIds = [ticket.requesterId, ticket.createdByUid, ticket.userId]
@@ -185,18 +194,34 @@ function isTicketOwner(ticket) {
     return Boolean(ownerEmail && currentEmail && ownerEmail === currentEmail);
 }
 
-function canManageTickets() {
-    return currentRole === "agent" || currentRole === "admin";
+function canOperateTicket(ticket) {
+    if (isTerminalStatus(ticket)) return false;
+    return isAdminUser() || isTicketOwner(ticket);
+}
+
+function canChangeStatusOrPriority(ticket) {
+    return canOperateTicket(ticket);
+}
+
+function canEditTicket(ticket) {
+    return canOperateTicket(ticket);
+}
+
+function canInteractTicket(ticket) {
+    return canOperateTicket(ticket);
+}
+
+function canResolveTicket(ticket) {
+    if (isTerminalStatus(ticket)) return false;
+    return isAdminUser();
 }
 
 function canCancelTicket(ticket) {
-    const status = normalizeStatus(ticket.status, "aberto");
-    if (status === "cancelado" || status === "resolvido") return false;
-    return currentRole === "admin" || isTicketOwner(ticket);
+    return canOperateTicket(ticket);
 }
 
 function canDeleteTickets() {
-    return currentRole === "admin";
+    return isAdminUser();
 }
 
 function getFilteredTickets() {
@@ -634,15 +659,25 @@ function renderTickets(tickets) {
         const interactionsEl = renderInteractions(ticket);
         if (interactionsEl) article.appendChild(interactionsEl);
 
-        const showManage = canManageTickets();
+        const showStatusControls = canChangeStatusOrPriority(ticket);
+        const showEdit = canEditTicket(ticket);
+        const showInteract = canInteractTicket(ticket);
+        const showResolve = canResolveTicket(ticket);
         const showCancel = canCancelTicket(ticket);
         const showDelete = canDeleteTickets();
 
-        if (showManage || showCancel || showDelete) {
+        if (
+            showStatusControls ||
+            showEdit ||
+            showInteract ||
+            showResolve ||
+            showCancel ||
+            showDelete
+        ) {
             const actions = document.createElement("div");
             actions.className = "ticket-actions";
 
-            if (showManage) {
+            if (showStatusControls) {
                 const statusOptions = {
                     aberto: "Aberto",
                     em_andamento: "Em andamento",
@@ -665,8 +700,6 @@ function renderTickets(tickets) {
                 saveStatusBtn.type = "button";
                 saveStatusBtn.className = "btn-secondary";
                 saveStatusBtn.textContent = "Salvar status";
-                saveStatusBtn.disabled =
-                    statusKey === "resolvido" || statusKey === "cancelado";
 
                 saveStatusBtn.addEventListener("click", async () => {
                     saveStatusBtn.disabled = true;
@@ -684,13 +717,15 @@ function renderTickets(tickets) {
                             err?.message || "Erro ao atualizar chamado.",
                         );
                     } finally {
-                        saveStatusBtn.disabled =
-                            statusKey === "resolvido" ||
-                            statusKey === "cancelado";
+                        saveStatusBtn.disabled = false;
                         saveStatusBtn.textContent = "Salvar status";
                     }
                 });
 
+                actions.append(statusControl, priorityControl, saveStatusBtn);
+            }
+
+            if (showEdit) {
                 const editBtn = document.createElement("button");
                 editBtn.type = "button";
                 editBtn.className = "btn-secondary";
@@ -701,7 +736,10 @@ function renderTickets(tickets) {
                         editBtn.disabled = false;
                     });
                 });
+                actions.appendChild(editBtn);
+            }
 
+            if (showInteract) {
                 const interactionBtn = document.createElement("button");
                 interactionBtn.type = "button";
                 interactionBtn.className = "btn-secondary";
@@ -712,36 +750,27 @@ function renderTickets(tickets) {
                         interactionBtn.disabled = false;
                     });
                 });
+                actions.appendChild(interactionBtn);
+            }
 
+            if (showResolve) {
                 const resolveBtn = document.createElement("button");
                 resolveBtn.type = "button";
                 resolveBtn.className = "btn-success";
                 resolveBtn.textContent = "Resolver";
-                resolveBtn.disabled =
-                    statusKey === "resolvido" || statusKey === "cancelado";
                 resolveBtn.addEventListener("click", () => {
                     resolveBtn.disabled = true;
                     openResolveModal(ticket, priorityKey, () => {
-                        resolveBtn.disabled =
-                            statusKey === "resolvido" ||
-                            statusKey === "cancelado";
+                        resolveBtn.disabled = false;
                     });
                 });
-
-                actions.append(
-                    statusControl,
-                    priorityControl,
-                    saveStatusBtn,
-                    editBtn,
-                    interactionBtn,
-                    resolveBtn,
-                );
+                actions.appendChild(resolveBtn);
             }
 
             if (showCancel) {
                 const cancelBtn = document.createElement("button");
                 cancelBtn.type = "button";
-                cancelBtn.className = "btn-secondary";
+                cancelBtn.className = "btn-danger";
                 cancelBtn.textContent = "Cancelar chamado";
                 cancelBtn.addEventListener("click", () => {
                     cancelBtn.disabled = true;
@@ -926,8 +955,12 @@ async function handleAddInteraction(ticketId, message) {
             return;
         }
     } catch (err) {
-        // Fallback caso o backend ainda não tenha rota dedicada de interações
-        if (err?.status !== 404) throw err;
+        const isNotFound =
+            err?.status === 404 ||
+            /rota n[aã]o encontrada|not found|404/i.test(
+                String(err?.message || ""),
+            );
+        if (!isNotFound) throw err;
     }
 
     const currentTicket = allTickets.find((item) => item.id === ticketId);
