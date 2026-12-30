@@ -7,7 +7,7 @@ const router = Router();
 router.use(authMiddleware);
 router.use(requireRole("admin"));
 router.get("/", usersController.index);
-router.get("/", usersController.store);
+router.post("/", usersController.store);
 router.patch("/:uid", usersController.update);
 
 export default router;
