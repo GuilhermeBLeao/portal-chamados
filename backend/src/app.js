@@ -1,5 +1,7 @@
 import express from "express";
 import cors from "cors";
+import ticketsRouter from "./routes/tickets.routes.js";
+import usersRouter from "./routes/users.routes.js";
 
 const app = express();
 const DEFAULT_DEV_ORIGIN = "http://localhost:5308";
@@ -26,5 +28,12 @@ const corsOptions = {
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
 app.use(express.json());
+
+app.get("/health", (req, res) => {
+    res.status(200).json({ ok: true });
+});
+
+app.use("/api/tickets", ticketsRouter);
+app.use("/api/users", usersRouter);
 
 export default app;
