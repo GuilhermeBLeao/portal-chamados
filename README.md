@@ -1,49 +1,62 @@
-# 🎫 Portal de Chamados
+# Portal de Chamados
 
-Sistema web full-stack de Help Desk para abertura, acompanhamento, interação e resolução de chamados técnicos, com controle de acesso baseado em perfis (**RBAC**) e gestão administrativa de usuários.
+## Acesso e Deploy
 
----
+- **Backend (Render):** https://portal-chamados-6qm3.onrender.com/
 
-## 🚀 Principais Funcionalidades
+- **Frontend (Firebase Hosting):** https://portal-chamados-dev.web.app/
 
-- **Chamados:** abertura com prioridade (`Baixa`, `Média`, `Alta`, `Crítica`), busca em tempo real, filtros combinados, histórico de interações e edição.
-- **Fluxo de Encerramento:** resolução com parecer técnico (exclusiva para `Admin`) e cancelamento com justificativa obrigatória, bloqueando alterações em estados finais.
-- **Gestão de Usuários (`Admin`):** criação de contas, atribuição de perfis (`User`, `Agent`, `Admin`), edição de nome (`displayName`) e redefinição de senha.
-- **Identidade Unificada:** exibição prioritária do `displayName` do usuário no cabeçalho, nos cartões de chamados e nas interações.
+### Credenciais de acesso (ambiente de testes)
 
----
+- **Senha padrão:** `Senha@123`
 
-## 🛠 Stack Tecnológica
+- **Usuário `agent`:** `chamado_agent@email.com`
 
-- **Backend:** Node.js, Express, Firebase Admin SDK (Auth + Cloud Firestore).
-- **Frontend:** HTML5, CSS3 (Dark UI responsivo), JavaScript (Vanilla ES Modules), Firebase Web SDK v10.
+- **Usuário `user`:** `chamado_user@email.com`
 
----
+- **Usuário `admin`:** `chamado_admin@email.com`
 
-## ⚙️ Instalação e Execução Rápida
+### Como acessar o projeto
 
-### 1. Backend
-```bash
+1. Acesse <https://portal-chamados-dev.web.app/> (ou abra diretamente `/login.html`).
+
+2. Autentique-se com um dos perfis listados acima e a senha padrão `Senha@123`.
+
+3. A aplicação consumirá a API em `https://portal-chamados-6qm3.onrender.com` (endpoint de saúde disponível em `/health`).
+
+> **Cold start / hibernação:** em planos gratuitos ou após inatividade, a primeira requisição pode demorar alguns segundos. Acesse https://portal-chamados-6qm3.onrender.com/health e aguarde o retorno `{"ok":true}`.
+
+## Como rodar localmente
+
+### Pré-requisitos
+
+- Node.js (versão 20+ recomendada)
+
+- npm
+
+- Firebase CLI (opcional, apenas para deploys manuais no Hosting)
+
+### 1. Backend (Node.js / Express)
+
+```
 cd backend
 npm install
-```
-Configure o arquivo `backend/.env` com as credenciais do seu projeto Firebase (`PORT`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) e inicie o servidor:
-```bash
-npm run dev
+npm start
+
 ```
 
-### 2. Frontend
-Insira as chaves públicas do Firebase Web App em `frontend/js/config.js` e suba um servidor estático:
-```bash
+- Certifique-se de configurar as variáveis de ambiente necessárias (como credenciais do Firebase Admin e `CORS_ORIGIN`, por exemplo `http://localhost:5308` ou `https://portal-chamados-dev.web.app`).
+
+- Verifique se o serviço responde em `http://localhost:<PORT>/health`.
+
+### 2. Frontend (estático)
+
+Sirva a pasta `frontend/` usando o servidor estático de sua preferência (ex.: Live Server no VS Code ou `npx serve`):
+
+```
 cd frontend
-npx serve . -p 5500
+npx serve .
+
 ```
-Acesse `http://localhost:5500/login.html`.
 
----
-
-## 📚 Documentação Completa
-
-Para detalhes sobre **arquitetura, matriz de permissões (RBAC), endpoints da API REST e modelo de dados no Firestore**, consulte:
-
-👉 **[Documentação Técnica Completa](./docs/DOCUMENTACAO.md)**
+- Confirme em `frontend/js/config.js` se `API_BASE_URL` aponta para o backend desejado (local ou Render).
