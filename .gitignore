@@ -49,6 +49,7 @@ Desktop.ini
 .DS_Store
 
 # Editores e IDEs
+.github/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
@@ -58,4 +59,3 @@ Desktop.ini
 *.njsproj
 *.sln
 *.sw?
-iniciar-portal-chamados.bat
