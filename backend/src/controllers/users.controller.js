@@ -17,3 +17,15 @@ export async function store(req, res, next) {
         return next(err);
     }
 }
+
+export async function update(req, res, next) {
+    try {
+        const updated = await usersService.updateUser(
+            req.params.uid,
+            req.body || {},
+        );
+        return res.status(200).json({ data: updated });
+    } catch (err) {
+        return next(err);
+    }
+}
