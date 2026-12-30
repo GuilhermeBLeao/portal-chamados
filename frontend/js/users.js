@@ -40,6 +40,12 @@ function hideFeedback(el) {
     el.textContent = "";
 }
 
+function formatHeaderUserInfo(user, role) {
+    const name = String(user?.displayName || "").trim();
+    const email = String(user?.email || "").trim();
+    return [name, email, `Perfil: ${role}`].filter(Boolean).join(" • ");
+}
+
 function openEditUserModal(user) {
     editingUser = user;
     hideFeedback(editFeedbackEl);
@@ -256,7 +262,7 @@ onAuthChange(async (user) => {
     }
 
     if (userInfoEl) {
-        userInfoEl.textContent = `${user.email} • Perfil: ${role}`;
+        userInfoEl.textContent = formatHeaderUserInfo(user, role);
     }
 
     await loadUsers();

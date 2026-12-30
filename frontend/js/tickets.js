@@ -179,6 +179,25 @@ function getRequesterEmail(ticket) {
     return ticket.createdByEmail || ticket.requesterEmail || "";
 }
 
+function getRequesterDisplayName(ticket) {
+    const savedName = String(
+        ticket.createdByName || ticket.requesterName || "",
+    ).trim();
+    if (savedName) return savedName;
+
+    if (isTicketOwner(ticket) && currentUser?.displayName) {
+        return String(currentUser.displayName).trim();
+    }
+
+    return getRequesterEmail(ticket);
+}
+
+function formatHeaderUserInfo(user, role) {
+    const name = String(user?.displayName || "").trim();
+    const email = String(user?.email || "").trim();
+    return [name, email, `Perfil: ${role}`].filter(Boolean).join(" • ");
+}
+
 function isAdminUser() {
     return currentRole === "admin";
 }
@@ -245,14 +264,18 @@ function getFilteredTickets() {
         if (!matchesStatus || !matchesPriority) return false;
         if (!query) return true;
 
-        const requester = getRequesterEmail(ticket);
+        const requesterName = getRequesterDisplayName(ticket);
+        const requesterEmail = getRequesterEmail(ticket);
         const interactionsText = Array.isArray(ticket.interactions)
             ? ticket.interactions
-                  .map((i) => i?.message || i?.text || "")
+                  .map(
+                      (i) =>
+                          `${i?.message || i?.text || ""} ${i?.authorName || ""}`,
+                  )
                   .join(" ")
             : "";
         const haystack = normalizeText(
-            `${ticket.title ?? ""} ${ticket.description ?? ""} ${ticket.resolution ?? ""} ${ticket.cancelReason ?? ""} ${interactionsText} ${ticket.id ?? ""} ${requester}`,
+            `${ticket.title ?? ""} ${ticket.description ?? ""} ${ticket.resolution ?? ""} ${ticket.cancelReason ?? ""} ${interactionsText} ${ticket.id ?? ""} ${requesterName} ${requesterEmail}`,
         );
         return haystack.includes(query);
     });
@@ -364,7 +387,7 @@ function openResolveModal(ticket, nextPriority, onDone) {
     pendingResolveContext = { ticket, nextPriority, onDone };
     hideFeedback(resolveFeedbackEl);
     if (resolveSubtitleEl) {
-        resolveSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+        resolveSubtitleEl.textContent = ticket.title || "Sem título";
     }
     if (resolutionInputEl) {
         resolutionInputEl.value = ticket.resolution || "";
@@ -416,7 +439,7 @@ function openEditModal(ticket, onDone) {
     pendingEditContext = { ticket, onDone };
     hideFeedback(editFeedbackEl);
     if (editSubtitleEl) {
-        editSubtitleEl.textContent = `ID: ${ticket.id}`;
+        editSubtitleEl.textContent = ticket.title || "";
     }
     if (editTitleInputEl) editTitleInputEl.value = ticket.title || "";
     if (editPriorityInputEl) {
@@ -471,7 +494,7 @@ function openInteractionModal(ticket, onDone) {
     pendingInteractionContext = { ticket, onDone };
     hideFeedback(interactionFeedbackEl);
     if (interactionSubtitleEl) {
-        interactionSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+        interactionSubtitleEl.textContent = ticket.title || "Sem título";
     }
     if (interactionInputEl) interactionInputEl.value = "";
     interactionModalEl.showModal();
@@ -520,7 +543,7 @@ function openCancelModal(ticket, onDone) {
     pendingCancelContext = { ticket, onDone };
     hideFeedback(cancelFeedbackEl);
     if (cancelSubtitleEl) {
-        cancelSubtitleEl.textContent = `${ticket.title || "Sem título"} (ID: ${ticket.id})`;
+        cancelSubtitleEl.textContent = ticket.title || "Sem título";
     }
     if (cancelReasonInputEl) cancelReasonInputEl.value = "";
     cancelModalEl.showModal();
@@ -560,6 +583,39 @@ cancelFormEl?.addEventListener("submit", async (event) => {
     }
 });
 
+function resolveInteractionAuthorName(entry, ticket) {
+    const directName = String(entry?.authorName || "").trim();
+    if (directName) return directName;
+
+    const entryUid = String(entry?.authorUid || "").trim();
+    if (entryUid && currentUser?.uid && entryUid === String(currentUser.uid)) {
+        const currentName = String(currentUser?.displayName || "").trim();
+        if (currentName) return currentName;
+    }
+
+    const entryEmail = String(entry?.authorEmail || entry?.author || "")
+        .trim()
+        .toLowerCase();
+    const currentEmail = String(currentUser?.email || "")
+        .trim()
+        .toLowerCase();
+
+    if (entryEmail && currentEmail && entryEmail === currentEmail) {
+        const currentName = String(currentUser?.displayName || "").trim();
+        if (currentName) return currentName;
+    }
+
+    const requesterEmail = getRequesterEmail(ticket).trim().toLowerCase();
+    if (entryEmail && requesterEmail && entryEmail === requesterEmail) {
+        const requesterName = String(
+            ticket.createdByName || ticket.requesterName || "",
+        ).trim();
+        if (requesterName) return requesterName;
+    }
+
+    return entry?.authorEmail || entry?.author || "";
+}
+
 function renderInteractions(ticket) {
     const interactions = Array.isArray(ticket.interactions)
         ? ticket.interactions
@@ -587,7 +643,7 @@ function renderInteractions(ticket) {
         const meta = document.createElement("span");
         meta.className = "interaction-meta";
         const dateLabel = formatDate(entry?.createdAt);
-        const author = entry?.authorEmail || entry?.author || "";
+        const author = resolveInteractionAuthorName(entry, ticket);
         meta.textContent = [author, dateLabel].filter(Boolean).join(" • ");
 
         li.append(text);
@@ -634,13 +690,12 @@ function renderTickets(tickets) {
         description.className = "ticket-description";
         description.textContent = ticket.description || "";
 
-        const requester = getRequesterEmail(ticket);
+        const requesterName = getRequesterDisplayName(ticket);
         const meta = document.createElement("p");
         meta.className = "ticket-meta muted";
         const createdAt = formatDate(ticket.createdAt);
         meta.textContent = [
-            ticket.id ? `ID: ${ticket.id}` : "",
-            requester ? `Solicitante: ${requester}` : "",
+            requesterName ? `Solicitante: ${requesterName}` : "",
             createdAt ? `Criado em: ${createdAt}` : "",
         ]
             .filter(Boolean)
@@ -937,6 +992,7 @@ async function handleUpdateTicket(ticketId, updates) {
 async function handleAddInteraction(ticketId, message) {
     const newEntry = {
         message,
+        authorName: String(currentUser?.displayName || "").trim(),
         authorEmail: currentUser?.email || "",
         createdAt: new Date().toISOString(),
     };
@@ -1035,7 +1091,7 @@ onAuthChange(async (user) => {
         .toLowerCase();
 
     if (userInfoEl) {
-        userInfoEl.textContent = `${currentUser.email} • Perfil: ${currentRole}`;
+        userInfoEl.textContent = formatHeaderUserInfo(currentUser, currentRole);
     }
 
     if (manageUsersLinkEl) {
