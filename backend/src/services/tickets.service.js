@@ -1,7 +1,9 @@
+import { getAuth } from "firebase-admin/auth";
 import { FieldValue } from "firebase-admin/firestore";
 import { db } from "../config/firebase.js";
 
 const COLLECTION = "tickets";
+const adminAuth = getAuth();
 
 function createHttpError(statusCode, code, message) {
     const err = new Error(message);
@@ -10,166 +12,329 @@ function createHttpError(statusCode, code, message) {
     return err;
 }
 
-function isAdminUser(user) {
-    return user?.role === "admin";
+async function resolveUserDisplayName(user) {
+    if (user?.displayName && String(user.displayName).trim()) {
+        return String(user.displayName).trim();
+    }
+    if (user?.name && String(user.name).trim()) {
+        return String(user.name).trim();
+    }
+    if (user?.uid) {
+        try {
+            const authUser = await adminAuth.getUser(user.uid);
+            if (authUser.displayName && authUser.displayName.trim()) {
+                return authUser.displayName.trim();
+            }
+        } catch {
+            // ignora erro de lookup e tenta Firestore
+        }
+
+        const userDoc = await db.collection("users").doc(user.uid).get();
+        const docName = userDoc.data()?.displayName;
+        if (docName && String(docName).trim()) {
+            return String(docName).trim();
+        }
+    }
+    return "";
 }
 
-function isOwnerUser(ticketData, user) {
-    if (!user) return false;
-    if (ticketData?.requesterId && ticketData.requesterId === user.uid) {
-        return true;
+async function buildUsersNameMap() {
+    const byUid = new Map();
+    const byEmail = new Map();
+
+    const usersSnap = await db.collection("users").get();
+    usersSnap.forEach((doc) => {
+        const data = doc.data() || {};
+        const name = String(data.displayName || "").trim();
+        if (!name) return;
+
+        byUid.set(doc.id, name);
+        const email = String(data.email || "")
+            .trim()
+            .toLowerCase();
+        if (email) byEmail.set(email, name);
+    });
+
+    try {
+        const listResult = await adminAuth.listUsers(1000);
+        listResult.users.forEach((u) => {
+            const name = String(u.displayName || "").trim();
+            if (!name) return;
+
+            byUid.set(u.uid, name);
+            const email = String(u.email || "")
+                .trim()
+                .toLowerCase();
+            if (email) byEmail.set(email, name);
+        });
+    } catch {
+        // fallback apenas com Firestore
     }
-    const ownerEmail = String(ticketData?.requesterEmail || "").toLowerCase();
-    const userEmail = String(user?.email || "").toLowerCase();
-    return Boolean(ownerEmail && userEmail && ownerEmail === userEmail);
+
+    return { byUid, byEmail };
 }
 
 export async function listTickets(user) {
-    const ref = db.collection(COLLECTION);
-    const snapshot = isAdminUser(user)
-        ? await ref.orderBy("createdAt", "desc").get()
-        : await ref
-              .where("requesterId", "==", user.uid)
-              .orderBy("createdAt", "desc")
-              .get();
+    let query = db.collection(COLLECTION);
 
-    return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-}
-
-export async function getTicketById(id, user) {
-    const doc = await db.collection(COLLECTION).doc(id).get();
-    if (!doc.exists) {
-        return null;
+    if (user.role !== "admin") {
+        query = query.where("requesterId", "==", user.uid);
     }
 
-    const data = doc.data();
-    if (!isAdminUser(user) && !isOwnerUser(data, user)) {
-        throw createHttpError(403, "Forbidden", "Acesso negado a este chamado");
-    }
+    const [snapshot, usersMaps] = await Promise.all([
+        query.get(),
+        buildUsersNameMap(),
+    ]);
 
-    return { id: doc.id, ...data };
+    const tickets = snapshot.docs.map((doc) => {
+        const data = doc.data() || {};
+        const uid = data.requesterId || data.createdByUid || data.userId || "";
+        const emailKey = String(
+            data.createdByEmail || data.requesterEmail || "",
+        )
+            .trim()
+            .toLowerCase();
+
+        const resolvedName =
+            (uid && usersMaps.byUid.get(uid)) ||
+            (emailKey && usersMaps.byEmail.get(emailKey)) ||
+            data.requesterName ||
+            data.createdByName ||
+            "";
+
+        const rawInteractions = Array.isArray(data.interactions)
+            ? data.interactions
+            : [];
+
+        const interactions = rawInteractions.map((entry) => {
+            const entryUid = String(entry?.authorUid || "").trim();
+            const entryEmail = String(entry?.authorEmail || entry?.author || "")
+                .trim()
+                .toLowerCase();
+
+            const authorName =
+                String(entry?.authorName || "").trim() ||
+                (entryUid && usersMaps.byUid.get(entryUid)) ||
+                (entryEmail && usersMaps.byEmail.get(entryEmail)) ||
+                "";
+
+            return {
+                ...entry,
+                authorName,
+            };
+        });
+
+        return {
+            id: doc.id,
+            ...data,
+            requesterName: resolvedName,
+            createdByName: resolvedName,
+            interactions,
+        };
+    });
+
+    return tickets.sort((a, b) => {
+        const secA = a.createdAt?._seconds ?? a.createdAt?.seconds ?? 0;
+        const secB = b.createdAt?._seconds ?? b.createdAt?.seconds ?? 0;
+        return secB - secA;
+    });
 }
 
 export async function createTicket(payload, user) {
-    const docData = {
-        title: payload.title,
-        description: payload.description,
-        priority: payload.priority,
+    const title = String(payload?.title || "").trim();
+    const description = String(payload?.description || "").trim();
+    const priority = String(payload?.priority || "media")
+        .trim()
+        .toLowerCase();
+
+    if (title.length < 3) {
+        throw createHttpError(
+            400,
+            "BadRequest",
+            "O título deve ter pelo menos 3 caracteres.",
+        );
+    }
+
+    if (description.length < 5) {
+        throw createHttpError(
+            400,
+            "BadRequest",
+            "A descrição deve ter pelo menos 5 caracteres.",
+        );
+    }
+
+    const displayName = await resolveUserDisplayName(user);
+
+    const newTicket = {
+        title,
+        description,
+        priority,
         status: "aberto",
         requesterId: user.uid,
-        requesterEmail: user.email,
+        createdByUid: user.uid,
+        requesterEmail: user.email || "",
+        createdByEmail: user.email || "",
+        requesterName: displayName,
+        createdByName: displayName,
         interactions: [],
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
     };
 
-    const ref = await db.collection(COLLECTION).add(docData);
-    const created = await ref.get();
-    return { id: created.id, ...created.data() };
+    const docRef = await db.collection(COLLECTION).add(newTicket);
+    const createdSnap = await docRef.get();
+
+    return {
+        id: docRef.id,
+        ...createdSnap.data(),
+    };
 }
 
-export async function updateTicket(id, payload, user) {
-    const ref = db.collection(COLLECTION).doc(id);
-    const existing = await ref.get();
-    if (!existing.exists) {
-        return null;
+export async function updateTicket(ticketId, updates, user) {
+    const docRef = db.collection(COLLECTION).doc(ticketId);
+    const snap = await docRef.get();
+
+    if (!snap.exists) {
+        throw createHttpError(404, "NotFound", "Chamado não encontrado.");
     }
 
-    const currentData = existing.data();
-    const admin = isAdminUser(user);
-    const owner = isOwnerUser(currentData, user);
+    const current = snap.data() || {};
+    const isAdmin = user.role === "admin";
+    const isOwner =
+        current.requesterId === user.uid || current.createdByUid === user.uid;
 
-    if (!admin && !owner) {
-        throw createHttpError(
-            403,
-            "Forbidden",
-            "Apenas o solicitante ou um administrador pode alterar este chamado.",
-        );
+    if (!isAdmin && !isOwner) {
+        throw createHttpError(403, "Forbidden", "Sem permissão neste chamado.");
     }
 
-    if (payload.status === "resolvido" || payload.resolution !== undefined) {
-        if (!admin) {
-            throw createHttpError(
-                403,
-                "Forbidden",
-                "Apenas um administrador pode resolver chamados.",
-            );
-        }
-    }
-
-    if (
-        (payload.status === "resolvido" || payload.status === "cancelado") &&
-        (currentData.status === "resolvido" ||
-            currentData.status === "cancelado")
-    ) {
+    if (current.status === "resolvido" || current.status === "cancelado") {
         throw createHttpError(
             400,
             "BadRequest",
-            "Não é possível alterar um chamado já resolvido ou cancelado.",
+            "Chamados resolvidos ou cancelados não podem ser alterados.",
         );
     }
 
-    const updates = { updatedAt: FieldValue.serverTimestamp() };
-
-    if (payload.title !== undefined) updates.title = payload.title.trim();
-    if (payload.description !== undefined) {
-        updates.description = payload.description.trim();
-    }
-    if (payload.status !== undefined) updates.status = payload.status;
-    if (payload.priority !== undefined) updates.priority = payload.priority;
-    if (payload.resolution !== undefined) {
-        updates.resolution = String(payload.resolution).trim();
-    }
-    if (payload.cancelReason !== undefined) {
-        updates.cancelReason = String(payload.cancelReason).trim();
-    }
-    if (payload.interactions !== undefined) {
-        updates.interactions = payload.interactions;
-    }
-
-    await ref.update(updates);
-    const updated = await ref.get();
-    return { id: updated.id, ...updated.data() };
-}
-
-export async function addTicketInteraction(id, message, user) {
-    const ref = db.collection(COLLECTION).doc(id);
-    const existing = await ref.get();
-    if (!existing.exists) {
-        return null;
-    }
-
-    const currentData = existing.data();
-    if (!isAdminUser(user) && !isOwnerUser(currentData, user)) {
-        throw createHttpError(
-            403,
-            "Forbidden",
-            "Apenas o solicitante ou um administrador pode registrar interações.",
-        );
-    }
-
-    const entry = {
-        message: String(message).trim(),
-        authorEmail: user?.email || "",
-        authorId: user?.uid || "",
-        createdAt: new Date().toISOString(),
+    const allowedUpdates = {
+        updatedAt: FieldValue.serverTimestamp(),
     };
 
-    await ref.update({
-        interactions: FieldValue.arrayUnion(entry),
+    if (updates.title !== undefined) {
+        allowedUpdates.title = String(updates.title).trim();
+    }
+    if (updates.description !== undefined) {
+        allowedUpdates.description = String(updates.description).trim();
+    }
+    if (updates.priority !== undefined) {
+        allowedUpdates.priority = String(updates.priority).trim().toLowerCase();
+    }
+    if (updates.status !== undefined) {
+        const nextStatus = String(updates.status).trim().toLowerCase();
+        if (nextStatus === "resolvido" && !isAdmin) {
+            throw createHttpError(
+                403,
+                "Forbidden",
+                "Apenas administradores podem resolver chamados.",
+            );
+        }
+        allowedUpdates.status = nextStatus;
+    }
+    if (updates.resolution !== undefined) {
+        allowedUpdates.resolution = String(updates.resolution).trim();
+    }
+    if (updates.cancelReason !== undefined) {
+        allowedUpdates.cancelReason = String(updates.cancelReason).trim();
+    }
+    if (Array.isArray(updates.interactions)) {
+        allowedUpdates.interactions = updates.interactions;
+    }
+
+    await docRef.update(allowedUpdates);
+    const updatedSnap = await docRef.get();
+
+    return {
+        id: updatedSnap.id,
+        ...updatedSnap.data(),
+    };
+}
+
+export async function addInteraction(ticketId, message, user) {
+    const cleanMessage = String(message || "").trim();
+    if (!cleanMessage) {
+        throw createHttpError(
+            400,
+            "BadRequest",
+            "A mensagem da interação é obrigatória.",
+        );
+    }
+
+    const docRef = db.collection(COLLECTION).doc(ticketId);
+    const snap = await docRef.get();
+
+    if (!snap.exists) {
+        throw createHttpError(404, "NotFound", "Chamado não encontrado.");
+    }
+
+    const current = snap.data() || {};
+    const isAdmin = user.role === "admin";
+    const isOwner =
+        current.requesterId === user.uid || current.createdByUid === user.uid;
+
+    if (!isAdmin && !isOwner) {
+        throw createHttpError(403, "Forbidden", "Sem permissão neste chamado.");
+    }
+
+    if (current.status === "resolvido" || current.status === "cancelado") {
+        throw createHttpError(
+            400,
+            "BadRequest",
+            "Chamados encerrados não aceitam novas interações.",
+        );
+    }
+
+    const displayName = await resolveUserDisplayName(user);
+    const currentInteractions = Array.isArray(current.interactions)
+        ? current.interactions
+        : [];
+
+    const nextInteractions = [
+        ...currentInteractions,
+        {
+            message: cleanMessage,
+            authorUid: user.uid,
+            authorName: displayName,
+            authorEmail: user.email || "",
+            createdAt: new Date().toISOString(),
+        },
+    ];
+
+    await docRef.update({
+        interactions: nextInteractions,
         updatedAt: FieldValue.serverTimestamp(),
     });
 
-    const updated = await ref.get();
-    return { id: updated.id, ...updated.data() };
+    const updatedSnap = await docRef.get();
+    return {
+        id: updatedSnap.id,
+        ...updatedSnap.data(),
+    };
 }
 
-export async function deleteTicket(id) {
-    const ref = db.collection(COLLECTION).doc(id);
-    const existing = await ref.get();
-    if (!existing.exists) {
-        return false;
+export async function deleteTicket(ticketId, user) {
+    if (user.role !== "admin") {
+        throw createHttpError(
+            403,
+            "Forbidden",
+            "Apenas administradores podem excluir chamados.",
+        );
     }
-    await ref.delete();
-    return true;
+
+    const docRef = db.collection(COLLECTION).doc(ticketId);
+    const snap = await docRef.get();
+
+    if (!snap.exists) {
+        throw createHttpError(404, "NotFound", "Chamado não encontrado.");
+    }
+
+    await docRef.delete();
 }

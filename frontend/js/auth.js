@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
     getAuth,
     onAuthStateChanged,
+    reload,
     signInWithEmailAndPassword,
     signOut,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -55,6 +56,7 @@ export async function getSessionUser() {
     return {
         uid: user.uid,
         email: user.email || null,
+        displayName: user.displayName || null,
         role: tokenResult.claims?.role || "user",
     };
 }
@@ -65,10 +67,19 @@ export async function onAuthChange(callback) {
             callback(null);
             return;
         }
-        const tokenResult = await user.getIdTokenResult();
+
+        try {
+            await reload(user);
+        } catch {
+            // mantém os dados em cache se o reload falhar
+        }
+
+        const activeUser = auth.currentUser || user;
+        const tokenResult = await activeUser.getIdTokenResult();
         callback({
-            uid: user.uid,
-            email: user.email || null,
+            uid: activeUser.uid,
+            email: activeUser.email || null,
+            displayName: activeUser.displayName || null,
             role: tokenResult.claims?.role || "user",
         });
     });
